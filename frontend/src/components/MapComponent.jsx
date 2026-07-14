@@ -109,15 +109,16 @@ const LocateControl = ({ onLocationSelect }) => {
 };
 
 const LocationSelector = ({ onLocationSelect, selectedPosition, onAddressConfirm }) => {
-    const [address, setAddress] = useState("Loading address...");
+    const [addressResult, setAddressResult] = useState(null);
+    const positionKey = selectedPosition ? `${selectedPosition.lat},${selectedPosition.lng}` : null;
+    const address = addressResult?.positionKey === positionKey ? addressResult.value : "Loading address...";
 
     useEffect(() => {
         if (selectedPosition) {
-            setAddress("Loading address...");
             getAddressFromCoordinates(selectedPosition.lat, selectedPosition.lng)
-                .then(res => setAddress(res));
+                .then(res => setAddressResult({ positionKey, value: res }));
         }
-    }, [selectedPosition]);
+    }, [positionKey, selectedPosition]);
 
     useMapEvents({
         click(e) {

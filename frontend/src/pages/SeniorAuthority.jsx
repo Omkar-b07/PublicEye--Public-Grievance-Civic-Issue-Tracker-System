@@ -33,7 +33,7 @@ const SeniorAuthority = () => {
     const handleIntervene = async (id) => {
         if (!window.confirm('Force-resolve this issue as Senior Authority?')) return;
         try {
-            const updated = await interveneIssue(id);
+            await interveneIssue(id);
             setEscalated(prev => prev.filter(i => i.id !== id));
             setOverdue(prev => prev.filter(i => i.id !== id));
             toast.success('Issue force-resolved by senior authority ✅');

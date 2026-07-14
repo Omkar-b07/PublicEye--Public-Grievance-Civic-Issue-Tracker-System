@@ -6,7 +6,7 @@ import StatusBadge from '../components/StatusBadge';
 import Loader from '../components/Loader';
 import {
     fetchAdminIssues, verifyIssue, rejectIssue,
-    adminDeleteIssue, checkDuplicates, adminUpdateStatus,
+    adminDeleteIssue, checkDuplicates,
     fetchDepartments, assignIssue
 } from '../api/issuesApi';
 
@@ -186,7 +186,7 @@ const Admin = () => {
             if (statusFilter) params.status = statusFilter;
             const data = await fetchAdminIssues(params);
             setIssues(data);
-        } catch (err) {
+        } catch {
             toast.error('Failed to load issues. Make sure you are logged in as admin.');
         } finally {
             setLoading(false);

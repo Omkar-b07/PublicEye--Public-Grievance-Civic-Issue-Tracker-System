@@ -8,14 +8,13 @@ export const useAuth = () => useContext(AuthContext);
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [token, setToken] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')));
 
     useEffect(() => {
         const storedToken = localStorage.getItem('token');
 
         if (!storedToken) {
             // No token stored — go straight to login
-            setLoading(false);
             return;
         }
 
@@ -33,9 +32,7 @@ export const AuthProvider = ({ children }) => {
             setToken(null);
             setUser(null);
         })
-        .finally(() => {
-            setLoading(false);
-        });
+        .finally(() => setLoading(false));
     }, []);
 
     const login = (newToken, userData) => {

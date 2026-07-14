@@ -7,6 +7,9 @@ import { protect } from '../middleware/auth.js';
 const router = express.Router();
 const otpStore = {};
 
+const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
+const normalizePhone = (phone) => String(phone || '').trim();
+
 const createAccessToken = (email) => {
   const expiresIn = parseInt(process.env.ACCESS_TOKEN_EXPIRE_MINUTES || '10080') * 60;
   return jwt.sign(
@@ -18,7 +21,9 @@ const createAccessToken = (email) => {
 
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, phone, password, role } = req.body;
+    const { name, password } = req.body;
+    const email = normalizeEmail(req.body.email);
+    const phone = normalizePhone(req.body.phone);
 
     if (!name || !email || !phone || !password) {
       return res.status(400).json({ detail: 'Please fill in all required fields.' });
@@ -38,11 +43,12 @@ router.post('/signup', async (req, res) => {
     const password_hash = await bcrypt.hash(password, salt);
 
     const user = new User({
-      name,
+      name: name.trim(),
       email,
       phone,
       password_hash,
-      role: role || 'citizen',
+      // Public registration must never be able to grant a privileged role.
+      role: 'citizen',
     });
 
     await user.save();
@@ -55,7 +61,7 @@ router.post('/signup', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   try {
-    const email = req.body.username || req.body.email;
+    const email = normalizeEmail(req.body.username || req.body.email);
     const password = req.body.password;
 
     if (!email || !password) {
@@ -89,11 +95,12 @@ router.get('/me', protect, (req, res) => {
 
 router.put('/me', protect, async (req, res) => {
   try {
-    const { name, phone, otp } = req.body;
+    const { name, otp } = req.body;
+    const phone = normalizePhone(req.body.phone);
     const user = req.user;
 
-    if (name) {
-      user.name = name;
+    if (name && String(name).trim()) {
+      user.name = String(name).trim();
     }
 
     if (phone && phone !== user.phone) {
@@ -128,7 +135,7 @@ router.put('/me', protect, async (req, res) => {
 });
 
 router.post('/otp/send', (req, res) => {
-  const { phone } = req.body;
+  const phone = normalizePhone(req.body.phone);
   if (!phone) {
     return res.status(400).json({ detail: 'Phone number is required' });
   }
@@ -173,7 +180,7 @@ router.post('/otp/verify', (req, res) => {
 
 router.post('/forgot-password/request', async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = normalizeEmail(req.body.email);
     if (!email) {
       return res.status(400).json({ detail: 'Email is required' });
     }
@@ -203,7 +210,8 @@ router.post('/forgot-password/request', async (req, res) => {
 
 router.post('/forgot-password/reset', async (req, res) => {
   try {
-    const { email, otp, new_password } = req.body;
+    const email = normalizeEmail(req.body.email);
+    const { otp, new_password } = req.body;
     if (!email || !otp || !new_password) {
       return res.status(400).json({ detail: 'Email, OTP, and new_password are required' });
     }

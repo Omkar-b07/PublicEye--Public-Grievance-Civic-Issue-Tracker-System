@@ -15,6 +15,7 @@ const Department = () => {
     const [issues, setIssues] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const [view, setView] = useState('active'); // 'active' | 'resolved'
 
     useEffect(() => { fetchData(); }, []);
 
@@ -33,7 +34,7 @@ const Department = () => {
     const handleResolve = async (id) => {
         try {
             const updated = await resolveIssue(id);
-            setIssues(prev => prev.filter(i => i.id !== id));
+            setIssues(prev => prev.map(i => i.id === id ? updated : i));
             toast.success('Issue marked as Resolved! ✅');
         } catch (e) {
             toast.error(e?.response?.data?.detail || 'Failed to resolve issue');
@@ -53,10 +54,12 @@ const Department = () => {
     };
 
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    const filtered = issues.filter(i =>
-        i.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        i.category.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filtered = issues
+        .filter(i => view === 'active' ? i.status !== 'RESOLVED' : i.status === 'RESOLVED')
+        .filter(i =>
+            i.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            i.category.toLowerCase().includes(searchQuery.toLowerCase())
+        );
 
     return (
         <div className="space-y-6">
@@ -69,17 +72,34 @@ const Department = () => {
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
-                    { label: 'Assigned', value: issues.length, color: 'border-t-blue-400' },
-                    { label: 'High Priority', value: issues.filter(i => i.priority === 'HIGH').length, color: 'border-t-red-400' },
-                    { label: 'Escalated', value: issues.filter(i => i.escalated_at).length, color: 'border-t-orange-400' },
+                    { label: 'Active Issues', value: issues.filter(i => i.status !== 'RESOLVED').length, color: 'border-t-blue-400' },
+                    { label: 'High Priority', value: issues.filter(i => i.status !== 'RESOLVED' && i.priority === 'HIGH').length, color: 'border-t-red-400' },
+                    { label: 'Escalated', value: issues.filter(i => i.status !== 'RESOLVED' && i.escalated_at).length, color: 'border-t-orange-400' },
+                    { label: 'Resolved Issues', value: issues.filter(i => i.status === 'RESOLVED').length, color: 'border-t-green-400' },
                 ].map((s, idx) => (
                     <div key={idx} className={`glass-card p-4 text-center border-t-4 ${s.color}`}>
                         <div className="text-3xl font-extrabold text-gray-800">{s.value}</div>
                         <div className="text-xs font-semibold text-gray-500 uppercase mt-1">{s.label}</div>
                     </div>
                 ))}
+            </div>
+
+            {/* View Toggle */}
+            <div className="flex rounded-2xl overflow-hidden border border-gray-200/60 glass-panel w-fit">
+                <button
+                    onClick={() => setView('active')}
+                    className={`px-5 py-2.5 text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${view === 'active' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-white/60'}`}
+                >
+                    <Building2 size={15} /> Active ({issues.filter(i => i.status !== 'RESOLVED').length})
+                </button>
+                <button
+                    onClick={() => setView('resolved')}
+                    className={`px-5 py-2.5 text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${view === 'resolved' ? 'bg-green-600 text-white' : 'text-gray-600 hover:bg-white/60'}`}
+                >
+                    <CheckCircle2 size={15} /> Resolved ({issues.filter(i => i.status === 'RESOLVED').length})
+                </button>
             </div>
 
             {/* Search */}
@@ -105,8 +125,11 @@ const Department = () => {
                         <table className="min-w-full divide-y divide-gray-200/50">
                             <thead className="bg-white/40 border-b border-gray-200/50">
                                 <tr>
-                                    {['Issue', 'Category', 'Priority', 'Date Assigned', 'Actions'].map(h => (
-                                        <th key={h} className={`px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider ${h === 'Actions' ? 'text-right' : 'text-left'}`}>
+                                    {(view === 'active'
+                                        ? ['Issue', 'Category', 'Priority', 'Date Assigned', 'Actions']
+                                        : ['Issue', 'Category', 'Priority', 'Date Resolved', 'Status']
+                                    ).map(h => (
+                                        <th key={h} className={`px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider ${h === 'Actions' || h === 'Status' ? 'text-right' : 'text-left'}`}>
                                             {h}
                                         </th>
                                     ))}
@@ -137,32 +160,45 @@ const Department = () => {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-sm text-gray-500 whitespace-nowrap">
-                                            {new Date(issue.created_at).toLocaleDateString()}
+                                            {view === 'active'
+                                                ? new Date(issue.created_at).toLocaleDateString()
+                                                : issue.resolved_at
+                                                    ? new Date(issue.resolved_at).toLocaleDateString()
+                                                    : '—'
+                                            }
                                         </td>
                                         <td className="px-4 py-3 text-right">
-                                            <div className="flex justify-end gap-2">
-                                                <button
-                                                    onClick={() => handleResolve(issue.id)}
-                                                    className="text-green-600 hover:text-white hover:bg-green-600 bg-green-50 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-green-200 transition-colors"
-                                                >
-                                                    <CheckCircle2 size={13} /> Resolve
-                                                </button>
-                                                {!issue.escalated_at && (
+                                            {view === 'active' ? (
+                                                <div className="flex justify-end gap-2">
                                                     <button
-                                                        onClick={() => handleEscalate(issue.id)}
-                                                        className="text-orange-600 hover:text-white hover:bg-orange-600 bg-orange-50 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-orange-200 transition-colors"
+                                                        onClick={() => handleResolve(issue.id)}
+                                                        className="text-green-600 hover:text-white hover:bg-green-600 bg-green-50 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-green-200 transition-colors cursor-pointer"
                                                     >
-                                                        <AlertTriangle size={13} /> Escalate
+                                                        <CheckCircle2 size={13} /> Resolve
                                                     </button>
-                                                )}
-                                            </div>
+                                                    {!issue.escalated_at && (
+                                                        <button
+                                                            onClick={() => handleEscalate(issue.id)}
+                                                            className="text-orange-600 hover:text-white hover:bg-orange-600 bg-orange-50 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-orange-200 transition-colors cursor-pointer"
+                                                        >
+                                                            <AlertTriangle size={13} /> Escalate
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <div className="flex justify-end">
+                                                    <StatusBadge status={issue.status} />
+                                                </div>
+                                            )}
                                         </td>
                                     </tr>
                                 )) : (
                                     <tr>
                                         <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
-                                            {issues.length === 0
-                                                ? 'No issues currently assigned to your department.'
+                                            {issues.filter(i => view === 'active' ? i.status !== 'RESOLVED' : i.status === 'RESOLVED').length === 0
+                                                ? (view === 'active'
+                                                    ? 'No active issues currently assigned to your department.'
+                                                    : 'No resolved issues for your department yet.')
                                                 : 'No issues match your search.'}
                                         </td>
                                     </tr>
@@ -177,3 +213,4 @@ const Department = () => {
 };
 
 export default Department;
+

@@ -25,7 +25,7 @@ const Dashboard = () => {
 
             const data = await fetchIssues(params);
             setIssues(data);
-        } catch (err) {
+        } catch {
             toast.error('Failed to load issues. Is the backend running?');
         } finally {
             setLoading(false);

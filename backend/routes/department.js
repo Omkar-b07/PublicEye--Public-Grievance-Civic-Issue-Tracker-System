@@ -43,7 +43,7 @@ router.use(protect, departmentOrAdmin);
 
 router.get('/issues', async (req, res) => {
   try {
-    const query = { status: 'IN_PROGRESS' };
+    const query = { status: { $in: ['IN_PROGRESS', 'RESOLVED'] } };
 
     if (req.user.role === 'department') {
       query.assigned_to = req.user.id;

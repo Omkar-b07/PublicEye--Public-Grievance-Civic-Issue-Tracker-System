@@ -69,6 +69,9 @@ router.post('', protect, upload.single('image'), async (req, res) => {
 
     const latFloat = parseFloat(latitude);
     const lonFloat = parseFloat(longitude);
+    if (!Number.isFinite(latFloat) || !Number.isFinite(lonFloat) || latFloat < -90 || latFloat > 90 || lonFloat < -180 || lonFloat > 180) {
+      return res.status(422).json({ detail: 'Please provide valid latitude and longitude values.' });
+    }
 
     let image_url = null;
     if (req.file) {
@@ -106,8 +109,8 @@ router.post('', protect, upload.single('image'), async (req, res) => {
 
 router.get('', protect, async (req, res) => {
   try {
-    const skip = parseInt(req.query.skip || '0');
-    const limit = parseInt(req.query.limit || '100');
+    const skip = Math.max(0, parseInt(req.query.skip || '0', 10) || 0);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '100', 10) || 100));
     const status = req.query.status;
     const category = req.query.category;
     const priority = req.query.priority;
@@ -251,7 +254,11 @@ router.put('/:id/status', protect, adminOnly, async (req, res) => {
       return res.status(404).json({ detail: 'Issue not found' });
     }
 
-    issue.status = status.toUpperCase();
+    const normalizedStatus = String(status).toUpperCase();
+    if (!['PENDING', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'].includes(normalizedStatus)) {
+      return res.status(422).json({ detail: 'Invalid status.' });
+    }
+    issue.status = normalizedStatus;
     await issue.save();
 
     const response = await attachUpvoteFlag(issue, req.user);
@@ -282,8 +289,8 @@ router.delete('/:id', protect, adminOnly, async (req, res) => {
 router.post('/:id/feedback', protect, async (req, res) => {
   try {
     const { rating, text } = req.body;
-    if (rating === undefined) {
-      return res.status(422).json({ detail: 'Missing field: rating' });
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(422).json({ detail: 'Rating must be a whole number from 1 to 5.' });
     }
 
     const issue = await Issue.findById(req.params.id);

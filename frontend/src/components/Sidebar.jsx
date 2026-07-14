@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Home, PlusCircle, LayoutDashboard, LogOut, ShieldAlert, AlignLeft, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
