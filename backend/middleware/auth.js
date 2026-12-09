@@ -12,7 +12,7 @@ export const protect = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET || 'super-secret-local-dev-key');
       const userEmail = decoded.sub;
-      
+
       const user = await User.findOne({ email: userEmail });
       if (!user) {
         return res.status(401).json({ detail: 'User no longer exists' });
