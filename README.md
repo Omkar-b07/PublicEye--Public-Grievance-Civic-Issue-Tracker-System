@@ -128,6 +128,7 @@ Analytics & Dashboards
 
 | Role             | Email                                               | Password  |
 | ---------------- | --------------------------------------------------- | --------- |
+| User             | [omkarbondge07@gmail.com](mailto:)                   | omkar123  |
 | Admin            | [admin@publiceye.com](mailto:admin@publiceye.com)   | admin123  |
 | Roads Department | [roads@publiceye.com](mailto:roads@publiceye.com)   | dept123   |
 | Water Department | [water@publiceye.com](mailto:water@publiceye.com)   | dept123   |
