@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startupFailure } from '../config/startupFailure.js';
@@ -39,5 +40,13 @@ test('index failures preserve the stage without revealing duplicate values', () 
   for (const [code, label] of [[11000, 'duplicate key'], [85, 'index conflict'], [86, 'index conflict'], [13, 'insufficient database permissions']]) {
     const cause = { code, message: sensitive, keyValue: { email: sensitive } };
     assert.equal(mongo(new Error('MongoDB index initialization failed', { cause })), 'MongoDB index initialization: ' + label);
+  }
+});
+
+test('Docker allowlist includes the startup modules imported by server.js', () => {
+  const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const rules = read('.dockerignore').split(/\r?\n/);
+  for (const [, path] of read('server.js').matchAll(/from ['"]\.\/(.+?)['"]/g)) {
+    assert.ok(rules.includes('!' + path), 'Missing Docker allowlist entry for ' + path);
   }
 });

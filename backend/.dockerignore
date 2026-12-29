@@ -5,6 +5,7 @@
 !server.js
 !app.js
 !config/db.js
+!config/startupFailure.js
 !middleware/auth.js
 !models/*.js
 !routes/*.js
