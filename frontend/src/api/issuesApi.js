@@ -41,6 +41,9 @@ export const flagFalseResolution = (id) =>
 export const fetchAdminIssues = (params = {}) =>
     api.get('/admin/issues', { params }).then(r => r.data);
 
+export const fetchAdminUsers = params =>
+    api.get('/admin/users', { params }).then(r => r.data);
+
 export const fetchDepartments = () =>
     api.get('/admin/departments').then(r => r.data);
 
@@ -68,8 +71,14 @@ export const adminDeleteIssue = (id) =>
 export const fetchDepartmentIssues = () =>
     api.get('/department/issues').then(r => r.data);
 
-export const resolveIssue = (id) =>
-    api.put(`/department/issues/${id}/resolve`).then(r => r.data);
+export const startWork = id =>
+    api.put('/department/issues/' + id + '/start').then(r => r.data);
+
+export const fetchRepairPhoto = (id, signal) =>
+    api.get('/department/issues/' + id + '/photo', { responseType: 'blob', signal }).then(r => r.data);
+
+export const resolveIssue = (id, data) =>
+    api.put(`/department/issues/${id}/resolve`, data).then(r => r.data);
 
 export const escalateIssue = (id) =>
     api.put(`/department/issues/${id}/escalate`).then(r => r.data);
@@ -83,8 +92,24 @@ export const fetchEscalatedIssues = () =>
 export const fetchOverdueIssues = () =>
     api.get('/escalation/overdue').then(r => r.data);
 
-export const interveneIssue = (id) =>
-    api.put(`/escalation/issues/${id}/intervene`).then(r => r.data);
+export const fetchAuthority = () => api.get('/escalation/overview').then(r => r.data);
 
-export const triggerAutoEscalation = () =>
-    api.post('/escalation/auto-escalate').then(r => r.data);
+export const fetchAuthorityPhoto = (id, signal) =>
+    api.get('/escalation/issues/' + id + '/photo', { responseType: 'blob', signal }).then(r => r.data);
+
+export const interveneIssue = (id, remarks, reopen = false) =>
+    api.put('/escalation/issues/' + id + (reopen ? '/reopen' : '/intervene'), { remarks }).then(r => r.data);
+
+export const triggerAutoEscalation = ids =>
+    api.post('/escalation/auto-escalate', { ids }).then(r => r.data);
+
+// Fetch all pages for accurate totals and analytics, even beyond the API page cap.
+export async function allPages(fetchPage) {
+    const reports = new Map();
+    const limit = 100;
+    for (let skip = 0; ; skip += limit) {
+        const page = await fetchPage({ skip, limit });
+        page.forEach(report => reports.set(report.id, report));
+        if (page.length < limit) return [...reports.values()];
+    }
+}

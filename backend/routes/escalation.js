@@ -1,147 +1,102 @@
+import { overdueQuery, slaTarget } from '../utils/sla.js';
 import express from 'express';
-import Issue from '../models/Issue.js';
 import User from '../models/User.js';
+import Issue from '../models/Issue.js';
 import { protect, seniorOrAdmin } from '../middleware/auth.js';
 
+import { idParam, responses, toResponse } from '../utils/issueAccess.js';
+import { asyncRoute, invalid, text } from '../utils/validation.js';
+
 const router = express.Router();
-
-const HIGH_PRIORITY_HOURS = 24;
-const MEDIUM_PRIORITY_HOURS = 72;
-const LOW_PRIORITY_HOURS = 120;
-
-const toResponse = async (issue) => {
-  let issueObj;
-  if (issue.toObject) {
-    issueObj = issue.toObject();
-  } else {
-    issueObj = { ...issue };
-  }
-  
-  if (issue.created_by) {
-    const creator = await User.findById(issue.created_by);
-    if (creator) {
-      issueObj.creator = creator.toObject();
-    } else {
-      issueObj.creator = null;
-    }
-  } else {
-    issueObj.creator = null;
-  }
-
-  if (issue.assigned_to) {
-    const assignee = await User.findById(issue.assigned_to);
-    if (assignee) {
-      issueObj.assignee = assignee.toObject();
-    } else {
-      issueObj.assignee = null;
-    }
-  } else {
-    issueObj.assignee = null;
-  }
-
-  issueObj.user_has_upvoted = false;
-  return issueObj;
-};
+router.param('id', idParam);
 
 router.use(protect, seniorOrAdmin);
 
-router.get('/issues', async (req, res) => {
-  try {
-    const query = {
-      escalated_at: { $ne: null },
-      $or: [
-        { status: { $ne: 'RESOLVED' } },
-        { is_false_resolution: true },
-      ],
+// All filter dimensions are evaluated locally against this complete, projected set.
+router.get('/overview', asyncRoute(async (req, res) => {
+  if (Object.keys(req.query).length) invalid('Unexpected reporting parameters.');
+  const [rows, departments] = await Promise.all([
+    Issue.find().select('title status category priority address latitude longitude image_url created_at assigned_to resolved_at escalated_at is_false_resolution feedback_rating')
+      .sort({ created_at: -1, _id: -1 }).lean(),
+    User.find({ role: 'department' }).select('name').sort({ name: 1 }).lean(),
+  ]);
+  res.json({
+    issues: rows.map(({ _id, ...row }) => ({ ...row, id: _id, deadline_at: slaTarget(row) })),
+    departments: departments.map(d => ({ id: d._id, name: d.name })),
+  });
+}));
+
+router.get('/issues/:id/photo', asyncRoute(async (req, res) => {
+  const issue = await Issue.findById(req.params.id).select('+repair_photo');
+  if (!issue?.repair_photo) invalid('Photo not found.', 404);
+  res.type('image/webp').send(issue.repair_photo);
+}));
+
+router.get('/issues', asyncRoute(async (req, res) => {
+  const query = {
+    escalated_at: { $ne: null },
+    $or: [
+      { status: { $ne: 'RESOLVED' } },
+      { is_false_resolution: true },
+    ],
+  };
+
+  const issues = await Issue.find(query).sort({ escalated_at: 1 });
+  res.json(await responses(issues, req.user));
+}));
+
+router.get('/overdue', asyncRoute(async (req, res) => {
+  const issues = await Issue.find(overdueQuery(new Date())).sort({ created_at: 1 });
+  res.json(await responses(issues, req.user));
+}));
+
+function fields(req, allowed) {
+  if (Object.keys(req.query).length || Object.keys(req.body).some(k => !allowed.includes(k))) {
+    invalid('Unexpected action parameters.');
+  }
+}
+
+const disputed = { status: 'RESOLVED', is_false_resolution: true };
+
+function decide(reopen) {
+  return asyncRoute(async (req, res) => {
+    fields(req, ['remarks']);
+    const remarks = reopen || req.body.remarks != null ? text(req.body.remarks, 'decision remarks', 2000) : undefined;
+    const at = new Date();
+    const eligible = reopen ? { ...disputed, assigned_to: { $ne: null } } : {
+      $or: [disputed, { status: 'IN_PROGRESS', escalated_at: { $ne: null } }, overdueQuery(at)],
     };
+    const changes = reopen
+      ? { status: 'IN_PROGRESS', work_started_at: null, resolved_at: null, escalated_at: null }
+      : { status: 'RESOLVED', resolved_at: at };
+    const event = reopen ? 'Reopened for department repair' : 'Resolved by senior authority';
+    const issue = await Issue.findOneAndUpdate({
+      _id: req.params.id, is_rejected: { $ne: true }, ...eligible,
+    }, {
+      $set: { ...changes, is_false_resolution: false },
+      $push: { work_history: { event, at, remarks } },
+    }, { returnDocument: 'after', runValidators: true });
+    if (!issue) invalid('This complaint is no longer eligible for that decision. Refresh and try again.', 409);
+    res.json(await toResponse(issue));
+  });
+}
 
-    const issues = await Issue.find(query).sort({ escalated_at: 1 });
-    const responses = await Promise.all(issues.map(toResponse));
+router.put('/issues/:id/intervene', decide(false));
+router.put('/issues/:id/reopen', decide(true));
 
-    res.json(responses);
-  } catch (error) {
-    console.error('Get escalated issues error:', error);
-    res.status(500).json({ detail: 'Internal server error' });
-  }
-});
-
-router.get('/overdue', async (req, res) => {
-  try {
-    const now = new Date();
-    const highCutoff = new Date(now.getTime() - HIGH_PRIORITY_HOURS * 60 * 60 * 1000);
-    const mediumCutoff = new Date(now.getTime() - MEDIUM_PRIORITY_HOURS * 60 * 60 * 1000);
-    const lowCutoff = new Date(now.getTime() - LOW_PRIORITY_HOURS * 60 * 60 * 1000);
-
-    const query = {
-      status: 'IN_PROGRESS',
-      resolved_at: null,
-      $or: [
-        { priority: 'HIGH', created_at: { $lt: highCutoff } },
-        { priority: 'MEDIUM', created_at: { $lt: mediumCutoff } },
-        { priority: 'LOW', created_at: { $lt: lowCutoff } },
-      ],
-    };
-
-    const issues = await Issue.find(query).sort({ created_at: 1 });
-    const responses = await Promise.all(issues.map(toResponse));
-
-    res.json(responses);
-  } catch (error) {
-    console.error('Get overdue issues error:', error);
-    res.status(500).json({ detail: 'Internal server error' });
-  }
-});
-
-router.put('/issues/:id/intervene', async (req, res) => {
-  try {
-    const issue = await Issue.findById(req.params.id);
-    if (!issue) {
-      return res.status(404).json({ detail: 'Issue not found' });
-    }
-
-    issue.status = 'RESOLVED';
-    issue.resolved_at = new Date();
-    await issue.save();
-
-    const response = await toResponse(issue);
-    res.json(response);
-  } catch (error) {
-    console.error('Intervene issue error:', error);
-    res.status(500).json({ detail: 'Internal server error' });
-  }
-});
-
-router.post('/auto-escalate', async (req, res) => {
-  try {
-    const now = new Date();
-    const highCutoff = new Date(now.getTime() - HIGH_PRIORITY_HOURS * 60 * 60 * 1000);
-    const mediumCutoff = new Date(now.getTime() - MEDIUM_PRIORITY_HOURS * 60 * 60 * 1000);
-    const lowCutoff = new Date(now.getTime() - LOW_PRIORITY_HOURS * 60 * 60 * 1000);
-
-    const query = {
-      status: 'IN_PROGRESS',
-      escalated_at: null,
-      $or: [
-        { priority: 'HIGH', created_at: { $lt: highCutoff } },
-        { priority: 'MEDIUM', created_at: { $lt: mediumCutoff } },
-        { priority: 'LOW', created_at: { $lt: lowCutoff } },
-      ],
-    };
-
-    const overdueIssues = await Issue.find(query);
-
-    let count = 0;
-    for (const issue of overdueIssues) {
-      issue.escalated_at = new Date();
-      await issue.save();
-      count++;
-    }
-
-    res.json({ message: `Auto-escalated ${count} overdue issues.` });
-  } catch (error) {
-    console.error('Auto escalate error:', error);
-    res.status(500).json({ detail: 'Internal server error' });
-  }
-});
+router.post('/auto-escalate', asyncRoute(async (req, res) => {
+  fields(req, ['ids']);
+  const { ids } = req.body;
+  if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length > 200 ||
+      ids.some(id => typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id)))) invalid('Invalid complaint selection.');
+  const now = new Date();
+  const query = { ...overdueQuery(now), escalated_at: null, is_rejected: { $ne: true } };
+  if (ids) query._id = { $in: ids };
+  const { modifiedCount: count } = await Issue.updateMany(query, {
+    $set: { escalated_at: now },
+    $push: { work_history: { event: 'Automatically escalated', at: now } },
+  });
+  res.json({ count, message: 'Auto-escalated ' + count + ' overdue issues.' });
+}));
 
 export default router;

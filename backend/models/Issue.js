@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 const issueSchema = new mongoose.Schema({
   _id: {
     type: String,
-    default: () => uuidv4(),
+    default: () => randomUUID(),
   },
   title: {
     type: String,
@@ -73,6 +73,17 @@ const issueSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  work_started_at: Date,
+  // Keep image bytes out of lists, details and ordinary issue queries.
+  repair_photo: { type: Buffer, select: false },
+  has_repair_photo: Boolean,
+  work_history: {
+    type: [new mongoose.Schema({
+      event: { type: String, required: true }, at: { type: Date, required: true },
+      remarks: { type: String, maxlength: 2000 },
+    }, { _id: false })],
+    default: undefined,
+  },
   resolved_at: {
     type: Date,
     default: null,
@@ -98,6 +109,7 @@ const issueSchema = new mongoose.Schema({
       ret.id = ret._id;
       delete ret._id;
       delete ret.__v;
+      delete ret.repair_photo;
       return ret;
     }
   },
@@ -107,6 +119,7 @@ const issueSchema = new mongoose.Schema({
       ret.id = ret._id;
       delete ret._id;
       delete ret.__v;
+      delete ret.repair_photo;
       return ret;
     }
   }

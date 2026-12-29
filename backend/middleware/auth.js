@@ -1,54 +1,39 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
-export const protect = async (req, res, next) => {
-  let token;
+export function session(user, config) {
+  const access_token = jwt.sign({ sub: user.id, version: user.session_version ?? 0 }, config.secret, {
+    algorithm: 'HS256', expiresIn: config.expiresIn,
+  });
+  return { access_token, token_type: 'bearer', user };
+}
 
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'super-secret-local-dev-key');
-      const userEmail = decoded.sub;
+export async function protect(req, res, next) {
+  const unauthorized = () => res.status(401).json({ detail: 'Please sign in again.' });
+  const token = req.headers.authorization?.match(/^Bearer ([^ ]+)$/i)?.[1];
+  if (!token) return unauthorized();
+  let claims;
+  try {
+    claims = jwt.verify(token, req.app.locals.auth.secret, { algorithms: ['HS256'] });
+  } catch { return unauthorized(); }
+  if (typeof claims.sub !== 'string' || !Number.isFinite(claims.exp)) return unauthorized();
 
-      const user = await User.findOne({ email: userEmail });
-      if (!user) {
-        return res.status(401).json({ detail: 'User no longer exists' });
-      }
-
-      req.user = user;
-      next();
-    } catch (error) {
-      console.error('Token verification error:', error);
-      return res.status(401).json({ detail: 'Could not validate credentials' });
-    }
-  } else {
-    return res.status(401).json({ detail: 'Not authorized, no token provided' });
-  }
-};
-
-export const adminOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'admin') {
+  // V1 tokens used the account email. A reset retires both V1 and V2 tokens.
+  const lookup = claims.version === undefined ? { email: claims.sub } : { _id: claims.sub };
+  try {
+    const user = await User.findOne(lookup).select('+session_version');
+    if (!user || (user.session_version ?? 0) !== (claims.version ?? 0)) return unauthorized();
+    req.user = user;
     next();
-  } else {
-    res.status(403).json({ detail: 'Admin access required' });
-  }
+  } catch (error) { next(error); }
+}
+
+const allow = (...roles) => (req, res, next) => {
+  if (!roles.includes(req.user?.role)) return res.status(403).json({ detail: 'Access denied.' });
+  next();
 };
 
-export const departmentOrAdmin = (req, res, next) => {
-  if (req.user && (req.user.role === 'department' || req.user.role === 'admin')) {
-    next();
-  } else {
-    res.status(403).json({ detail: 'Department access required' });
-  }
-};
-
-export const seniorOrAdmin = (req, res, next) => {
-  if (req.user && (req.user.role === 'senior_authority' || req.user.role === 'admin')) {
-    next();
-  } else {
-    res.status(403).json({ detail: 'Senior authority access required' });
-  }
-};
+export const citizenOnly = allow('citizen');
+export const adminOnly = allow('admin');
+export const departmentOrAdmin = allow('department', 'admin');
+export const seniorOrAdmin = allow('senior_authority', 'admin');

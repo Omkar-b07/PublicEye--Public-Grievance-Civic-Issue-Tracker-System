@@ -1,13 +1,9 @@
 import mongoose from 'mongoose';
+import User from '../models/User.js';
+import Upvote from '../models/Upvote.js';
 
-const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/publiceye');
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
-  } catch (error) {
-    console.error(`Error connecting to MongoDB: ${error.message}`);
-    process.exit(1);
-  }
-};
-
-export default connectDB;
+export default async function connectDB(uri) {
+  await mongoose.connect(uri);
+  // Wait for unique indexes without dropping or rebuilding existing collections.
+  await Promise.all([User.init(), Upvote.init()]);
+}

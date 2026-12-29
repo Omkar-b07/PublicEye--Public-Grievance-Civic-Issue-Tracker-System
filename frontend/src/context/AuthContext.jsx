@@ -1,63 +1,66 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import api from '../api/axios';
 
-const AuthContext = createContext();
-
+const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
-export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState(null);
-    const [token, setToken] = useState(null);
-    const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')));
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')));
+  const [unavailable, setUnavailable] = useState(false);
+  const [config, setConfig] = useState(null);
 
-    useEffect(() => {
-        const storedToken = localStorage.getItem('token');
+  function logout() {
+    localStorage.removeItem('token');
+    toast.remove();
+    window.google?.accounts?.id?.disableAutoSelect();
+    setUser(null);
+    setUnavailable(false);
+  }
 
-        if (!storedToken) {
-            // No token stored — go straight to login
-            return;
-        }
-
-        // Validate the stored token against the backend
-        api.get('/auth/me', {
-            headers: { Authorization: `Bearer ${storedToken}` }
-        })
-        .then((res) => {
-            setToken(storedToken);
-            setUser(res.data);
-        })
-        .catch(() => {
-            // Token is invalid or expired — clear it
-            localStorage.removeItem('token');
-            setToken(null);
-            setUser(null);
-        })
-        .finally(() => setLoading(false));
-    }, []);
-
-    const login = (newToken, userData) => {
-        localStorage.setItem('token', newToken);
-        setToken(newToken);
-        setUser(userData);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get('/auth/config', { signal }).then(r => setConfig(r.data)).catch(() => {
+      if (!signal.aborted) setConfig({});
+    });
+    if (localStorage.getItem('token')) {
+      api.get('/auth/me', { signal }).then(r => setUser(r.data)).catch(error => {
+        if (signal.aborted) return;
+        if (error.response?.status === 401) logout();
+        else setUnavailable(true);
+      }).finally(() => { if (!signal.aborted) setLoading(false); });
+    }
+    const sync = event => { if (!event.key || event.key === 'token') window.location.reload(); };
+    window.addEventListener('storage', sync);
+    const interceptor = api.interceptors.response.use(null, error => {
+      if (error.response?.status === 401 && error.config.headers.Authorization === `Bearer ${localStorage.getItem('token')}`) logout();
+      return Promise.reject(error);
+    });
+    return () => {
+      controller.abort();
+      window.removeEventListener('storage', sync);
+      api.interceptors.response.eject(interceptor);
     };
+  }, []);
 
-    const logout = () => {
-        localStorage.removeItem('token');
-        setToken(null);
-        setUser(null);
-    };
+  async function login(method, fields) {
+    const { data } = await api.post(`/auth/${method}`, fields);
+    localStorage.setItem('token', data.access_token);
+    setUser(data.user);
+  }
 
-    const updateProfile = async (updateData) => {
-        const res = await api.put('/auth/me', updateData, {
-            headers: { Authorization: `Bearer ${token}` }
-        });
-        setUser(res.data);
-        return res.data;
-    };
+  async function updateProfile(fields) {
+    const { data } = await api.put('/auth/me', fields);
+    setUser(data);
+  }
 
-    return (
-        <AuthContext.Provider value={{ user, token, login, logout, updateProfile, loading }}>
-            {!loading && children}
-        </AuthContext.Provider>
-    );
-};
+  if (unavailable) return <main className="state" role="alert">Unable to check your session.
+    <button className="btn" onClick={() => location.reload()}>Retry</button>
+    <button className="link" onClick={logout}>Log out</button>
+  </main>;
+  return <AuthContext.Provider value={{ user, loading, login, logout, updateProfile, config }}>
+    {children}
+  </AuthContext.Provider>;
+}
