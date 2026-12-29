@@ -1,11 +1,12 @@
 import { OAuth2Client } from 'google-auth-library';
 import express from 'express';
+import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
 import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import authRouter from './routes/auth.js';
-import issuesRouter from './routes/issues.js';
+import issuesRouter, { legacyPhoto } from './routes/issues.js';
 import adminRouter from './routes/admin.js';
 import departmentRouter from './routes/department.js';
 import escalationRouter from './routes/escalation.js';
@@ -29,6 +30,12 @@ export function createApp(env = process.env) {
   };
 
   const origins = (env.CLIENT_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (production && (!origins.length || origins.some(value => {
+    try {
+      const url = new URL(value);
+      return url.protocol !== 'https:' || url.origin !== value || value.includes('*');
+    } catch { return true; }
+  }))) throw new Error('Set CLIENT_ORIGINS to explicit HTTPS origins.');
   if (!production && !origins.length) origins.push('http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000');
   const proxyHops = Number(env.TRUST_PROXY_HOPS || 0);
   if (!Number.isInteger(proxyHops) || proxyHops < 0 || proxyHops > 10) throw new Error('Invalid proxy configuration.');
@@ -52,15 +59,24 @@ export function createApp(env = process.env) {
   app.use(express.json({ limit: '32kb' }));
   app.use(express.urlencoded({ extended: false, limit: '32kb' }));
   app.locals.uploadDir = env.UPLOAD_DIR || path.join(root, 'static', 'uploads');
-  app.use('/static/uploads', express.static(app.locals.uploadDir, {
-    index: false, setHeaders: res => res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox"),
-  }));
   app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!req.body || Array.isArray(req.body)) return res.status(400).json({ detail: 'Invalid request body.' });
     next();
   });
+  app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
+  app.get('/health/ready', async (req, res) => {
+    const db = mongoose.connection;
+    if (db.readyState === 1) {
+      try {
+        await db.db.command({ ping: 1 }, { timeoutMS: 2000 });
+        return res.json({ status: 'ready' });
+      } catch { /* Do not return connection details. */ }
+    }
+    res.status(503).json({ status: 'unavailable' });
+  });
   app.use('/auth', authRouter);
+  app.get('/static/uploads/:filename', legacyPhoto);
   app.use('/issues', issuesRouter);
   app.use('/admin', adminRouter);
   app.use('/department', departmentRouter);

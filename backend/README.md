@@ -32,6 +32,16 @@ The API returns a safe `detail` for failures. Duplicate registration or a Google
 
 The server verifies JWT signatures and fetches roles from MongoDB on protected requests. Account responses use a field allowlist. Embedded reporter and department details contain only ID, name and role.
 
-Uploads retain their existing `/static/uploads/` paths and are accessible to anyone with a file URL. Avoid sensitive attachments. Keep the upload directory on persistent storage and back it up with the database. Report deletion clears votes but leaves attachment files untouched.
+New originals and repairs are stored in the issue document as WebP. Upload a still JPEG, PNG, GIF or WebP up to 10 MiB and 40 megapixels. The API strips metadata, fits images within 1600 × 1600 and caps each stored photo at 3 MiB. Monitor Atlas capacity and include photos in database backups.
+
+Use GET /issues/:id/photo with a Bearer session for new originals. Original images follow report visibility. Repair access stays restricted to the existing department and authority routes. Neither binary field appears in list or detail JSON. Deleting a report also removes its embedded photos.
+
+Existing /static/uploads/ references require an authenticated viewer with access to a matching report and the original file in UPLOAD_DIR. Old files are neither copied into Docker nor migrated on startup. Preserve them separately if needed. External image references remain external and receive no PublicEye authorization header.
+
+## Render deployment checks
+
+Use the backend directory as Docker context with ./Dockerfile. The service listens on PORT, with 8000 as the local default. Use /health/ready for readiness (database ping) and /health/live for process liveness. Auto-deploy is disabled in render.yaml. Check the actual dashboard separately before pushing.
+
+Set NODE_ENV=production, an independent random JWT_SECRET of at least 32 characters, CLIENT_ORIGINS with explicit HTTPS origins, and MONGODB_URI with the Atlas database name. Use an Atlas database user scoped to the application database with index creation privileges. Allow the Render service's outbound addresses in Atlas. Verify the trusted proxy count before using TRUST_PROXY_HOPS=1. Preserve existing Google and recovery settings independently in the host environment. Never put secrets into the Docker build context.
 
 Run `npm test` for integration tests against short-lived, separate MongoDB processes. The test fixture does not use the application's database URI or send real email.

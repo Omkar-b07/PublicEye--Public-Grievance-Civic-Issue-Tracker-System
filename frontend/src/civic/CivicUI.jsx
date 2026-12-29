@@ -1,3 +1,4 @@
+import ReportPhoto from '../components/ReportPhoto';
 import { createElement, useRef, useState } from 'react';
 import {
   ArrowRight, BadgeCheck, Check, ChevronRight, CircleCheck, CircleDashed,
@@ -140,7 +141,7 @@ export function ReportRow({ item, onOpen, badge }) {
   return (
     <button type="button" className="report" onClick={() => onOpen(item.id)}>
       {item.imageUrl && failed !== item.imageUrl
-        ? <img onError={() => setFailed(item.imageUrl)} className="thumb" src={item.imageUrl} alt="" loading="lazy" />
+        ? <ReportPhoto onError={() => setFailed(item.imageUrl)} className="thumb" src={item.imageUrl} alt="" loading="lazy" />
         : <span className="thumb"><CategoryArt index={index} /></span>}
       <span className="report-copy">
         <b>{item.title}</b>

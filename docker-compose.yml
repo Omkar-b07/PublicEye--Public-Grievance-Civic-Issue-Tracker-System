@@ -17,6 +17,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      - NODE_ENV=development
       - PORT=8000
       - MONGODB_URI=mongodb://mongodb:27017/publiceye
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in the local environment}

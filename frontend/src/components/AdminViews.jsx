@@ -1,3 +1,4 @@
+import ReportPhoto from './ReportPhoto';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -42,7 +43,7 @@ export function Pages({ items, children }) {
 export function Thumbnail({ issue }) {
   const [failed, setFailed] = useState(false);
   const url = photo(issue);
-  return url && !failed ? <img src={url} alt={'Attachment for ' + issue.title} loading="lazy" onError={() => setFailed(true)} />
+  return url && !failed ? <ReportPhoto src={url} alt={'Attachment for ' + issue.title} loading="lazy" onError={() => setFailed(true)} />
     : <span className="no-image" role="img" aria-label={failed ? 'Image unavailable' : 'No attachment'}><ImageOff size={19} /></span>;
 }
 

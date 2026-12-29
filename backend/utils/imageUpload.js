@@ -1,7 +1,5 @@
 import multer from 'multer';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { invalid } from './validation.js';
 
 const upload = multer({
@@ -9,22 +7,20 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 10, fieldSize: 16000, parts: 12 },
 });
 
-export async function saveImage(file, directory) {
-  if (!file) return null;
-  const bytes = file.buffer;
-  const starts = signature => bytes.subarray(0, signature.length).equals(signature);
-  const formats = [
-    ['jpeg', 'jpg', starts(Buffer.from('ffd8ff', 'hex'))],
-    ['png', 'png', starts(Buffer.from('89504e470d0a1a0a', 'hex'))],
-    ['gif', 'gif', starts(Buffer.from('GIF87a')) || starts(Buffer.from('GIF89a'))],
-    ['webp', 'webp', starts(Buffer.from('RIFF')) && bytes.toString('ascii', 8, 12) === 'WEBP'],
-  ];
-  const format = formats.find(([mime, , matches]) => matches && file.mimetype === 'image/' + mime);
-  if (!format) invalid('Choose a valid JPEG, PNG, GIF or WebP image.');
-  const filename = `${randomUUID()}.${format[1]}`;
-  await mkdir(directory, { recursive: true });
-  await writeFile(path.join(directory, filename), bytes, { flag: 'wx' });
-  return '/static/uploads/' + filename;
+export async function encodePhoto(file) {
+  const types = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+  try {
+    const image = sharp(file.buffer, { limitInputPixels: 40000000, failOn: 'warning' });
+    const { format, pages } = await image.metadata();
+    if (types[format] === file.mimetype && !(pages > 1)) {
+      const encoded = await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 85 }).toBuffer();
+      if (encoded.length <= 3 * 1024 * 1024) return encoded;
+    }
+  } catch {
+    // Decode errors may contain file details. Return a uniform validation message.
+  }
+  invalid('Choose a valid still JPEG, PNG, WebP or GIF image up to 40 megapixels.');
 }
 
 export default upload;

@@ -1,3 +1,4 @@
+import ReportPhoto from '../components/ReportPhoto';
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Star } from 'lucide-react';
@@ -72,7 +73,7 @@ export default function IssueDetail() {
               <DemoHistory issue={issue} loadPhoto={demoPhoto} />
             </Suspense> : <>
           <p className="description">{issue.description}</p>
-          {issue.image_url && <a href={photo(issue)} target="_blank" rel="noreferrer"><img className="attachment" src={photo(issue)} alt={issue.title} /></a>}
+          {issue.image_url && <ReportPhoto expand className="attachment" src={photo(issue)} alt={issue.title} />}
           </>}
           <footer className="row between"><span>{issue.assignee?.name || (issue.status === 'PENDING' || issue.status === 'VERIFIED' ? 'Awaiting assignment' : '')}</span><Upvote issue={issue} changed={setEdited} /></footer>
           {issue.resolved_at && <strong>Resolved on {new Date(issue.resolved_at).toLocaleString()}</strong>}

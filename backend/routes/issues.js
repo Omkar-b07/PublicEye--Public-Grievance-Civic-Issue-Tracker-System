@@ -2,7 +2,7 @@ import express from 'express';
 import Issue from '../models/Issue.js';
 import Upvote from '../models/Upvote.js';
 import { protect, adminOnly, citizenOnly } from '../middleware/auth.js';
-import upload, { saveImage } from '../utils/imageUpload.js';
+import upload, { encodePhoto } from '../utils/imageUpload.js';
 
 import { idParam, listIssues, toResponse, canRead, scope, reportFields, setStatus } from '../utils/issueAccess.js';
 import { asyncRoute, text } from '../utils/validation.js';
@@ -26,13 +26,16 @@ const toMapPoint = (issue) => {
 
 router.post('', protect, citizenOnly, upload.single('image'), asyncRoute(async (req, res) => {
   const fields = reportFields(req.body);
-  const image_url = await saveImage(req.file, req.app.locals.uploadDir);
   const issue = new Issue({
-    ...fields, image_url,
+    ...fields,
     created_by: req.user.id,
     status: 'PENDING',
   });
 
+  if (req.file) {
+    issue.original_photo = await encodePhoto(req.file);
+    issue.image_url = '/issues/' + issue.id + '/photo';
+  }
   await issue.save();
 
   const response = await toResponse(issue, req.user);
@@ -51,6 +54,25 @@ router.get('/map', protect, asyncRoute(async (req, res) => {
 
   res.json(mapPoints);
 }));
+
+router.get('/:id/photo', protect, asyncRoute(async (req, res) => {
+  const issue = await Issue.findOne({ _id: req.params.id, ...scope(req.user) }).select('original_photo');
+  if (!issue?.original_photo) return res.status(404).json({ detail: 'Photo not found.' });
+  res.set('Cache-Control', 'private, no-store').type('image/webp').send(issue.original_photo);
+}));
+
+// Old records still point to local files. Require the same scope as complaint details.
+export const legacyPhoto = [protect, asyncRoute(async (req, res) => {
+  const { filename } = req.params;
+  if (!/^[\w-]+\.(?:jpe?g|png|webp|gif)$/i.test(filename) ||
+      !await Issue.exists({ ...scope(req.user), image_url: '/static/uploads/' + filename })) {
+    return res.status(404).json({ detail: 'Photo not found.' });
+  }
+  res.set({ 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  res.sendFile(filename, { root: req.app.locals.uploadDir, cacheControl: false }, error => {
+    if (error && !res.headersSent) res.status(404).json({ detail: 'Photo not found.' });
+  });
+})];
 
 router.get('/:id', protect, asyncRoute(async (req, res) => {
   const issue = await Issue.findById(req.params.id);

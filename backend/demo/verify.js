@@ -40,7 +40,7 @@ async function verify({ pages, tokens, api, login }) {
   assert.equal((await fetch(api + '/demo/repairs/' + id)).status, 401);
   const duplicates = await (await get('/admin/issues/' + reportId('pending0') + '/duplicates', tokens[1])).json();
   assert(duplicates.duplicates.length);
-  for (const r of rows.filter(r => r.image_url)) assert((await fetch(api + r.image_url)).ok);
+  for (const r of rows.filter(r => r.image_url)) assert((await get(r.image_url, tokens[1])).ok);
   await admin.locator('.admin-metrics button').nth(1).click();
   await admin.getByText('Deep pothole beside the bus bay', { exact: true }).first().waitFor();
   for (const [page, key] of [[admin,'analytics'], [parks,'performance'], [senior,'analytics']]) {

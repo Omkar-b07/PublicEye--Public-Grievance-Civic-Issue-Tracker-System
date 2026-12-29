@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import api from '../api/axios';
 
 export function useReports(load) {
   const [state, setState] = useState({ loading: true });
@@ -24,9 +23,7 @@ export function matches(issue, search, status) {
 }
 
 export function photo(issue) {
-  const url = issue.image_url;
-  if (!url) return null;
-  return /^https?:\/\//.test(url) ? url : api.defaults.baseURL + url;
+  return issue.image_url || null;
 }
 
 export const locationText = issue => issue.address || `${issue.latitude.toFixed(5)}, ${issue.longitude.toFixed(5)}`;

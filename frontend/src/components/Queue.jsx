@@ -1,3 +1,4 @@
+import ReportPhoto from './ReportPhoto';
 import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import { date, locationText, photo } from '../utils/reports';
@@ -8,7 +9,7 @@ export default function Queue({ issues, actions }) {
   return <section className="queue panel" aria-label="Reports">
     {issues.map(issue => <article key={issue.id}>
       <div className="row">
-        {issue.image_url && <img loading="lazy" src={photo(issue)} alt="" />}
+        {issue.image_url && <ReportPhoto loading="lazy" src={photo(issue)} alt="" />}
         <div className="summary">
           <small>{issue.category} · {date(issue.created_at)}</small>
           <h3><Link to={`/issue/${issue.id}`}>{issue.title}</Link></h3>

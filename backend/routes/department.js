@@ -1,11 +1,10 @@
 import express from 'express';
-import sharp from 'sharp';
 import Issue from '../models/Issue.js';
 import { protect, departmentOrAdmin } from '../middleware/auth.js';
 import { idParam, responses, scope, toResponse } from '../utils/issueAccess.js';
 import { asyncRoute, invalid, text } from '../utils/validation.js';
 import { deadlineFor } from '../utils/sla.js';
-import upload from '../utils/imageUpload.js';
+import upload, { encodePhoto } from '../utils/imageUpload.js';
 
 const router = express.Router();
 router.param('id', idParam);
@@ -54,25 +53,10 @@ router.put('/issues/:id/start', assigned, asyncRoute(async (req, res) => {
   await record(req, res, { work_started_at: null }, { work_started_at: at }, { event: 'Work started', at });
 }));
 
-async function repairPhoto(file) {
-  const types = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
-  try {
-    const image = sharp(file.buffer, { limitInputPixels: 40000000, failOn: 'warning' });
-    const { format, pages } = await image.metadata();
-    if (types[format] === file.mimetype && !(pages > 1)) {
-      return await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 85 }).toBuffer();
-    }
-  } catch {
-    // Decode errors may contain file details. Return a uniform validation message.
-  }
-  invalid('Choose a valid still JPEG, PNG, WebP or GIF image up to 40 megapixels.');
-}
-
 router.put('/issues/:id/resolve', assigned, upload.single('image'), asyncRoute(async (req, res) => {
   const value = req.body.remarks;
   const remarks = value == null || value === '' ? undefined : text(value, 'resolution remarks', 2000);
-  const photo = req.file ? await repairPhoto(req.file) : null;
+  const photo = req.file ? await encodePhoto(req.file) : null;
   const at = new Date();
   const fields = { status: 'RESOLVED', resolved_at: at };
   if (photo) Object.assign(fields, { repair_photo: photo, has_repair_photo: true });

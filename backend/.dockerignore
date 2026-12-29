@@ -1,6 +1,19 @@
-.env
-.env.*
-node_modules
-tests
-static/uploads
-*.log
+# Include only runtime code and the embedded email logo.
+**
+!package.json
+!package-lock.json
+!server.js
+!app.js
+!config/db.js
+!middleware/auth.js
+!models/*.js
+!routes/*.js
+!utils/*.js
+!email/layout.js
+!email/password.js
+!email/publiceye.png
+**/.env*
+**/node_modules
+**/*~
+**/*.tmp
+**/*.log

@@ -1,3 +1,4 @@
+import ReportPhoto from './ReportPhoto';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle, Clock3, Flag, History, Play, Send } from 'lucide-react';
@@ -30,7 +31,7 @@ export function WorkHistory({ issue, loadPhoto = fetchRepairPhoto }) {
     <h3>{issue.title}</h3>
     <p className="description">{issue.description}</p>
     {(issue.image_url || issue.has_repair_photo) && <div className="work-photos">
-      {issue.image_url && <figure><figcaption>Before</figcaption><img src={photo(issue)} alt="Before repair" /></figure>}
+      {issue.image_url && <figure><figcaption>Before</figcaption><ReportPhoto src={photo(issue)} alt="Before repair" /></figure>}
       {issue.has_repair_photo && <figure><figcaption>After</figcaption><AfterPhoto id={issue.id} loadPhoto={loadPhoto} /></figure>}
     </div>}
     {events.length ? <ol className="work-events">{events.map(({ event, at, remarks }, index) =>

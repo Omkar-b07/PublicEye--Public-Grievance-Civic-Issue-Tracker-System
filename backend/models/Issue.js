@@ -75,6 +75,7 @@ const issueSchema = new mongoose.Schema({
   },
   work_started_at: Date,
   // Keep image bytes out of lists, details and ordinary issue queries.
+  original_photo: { type: Buffer, select: false },
   repair_photo: { type: Buffer, select: false },
   has_repair_photo: Boolean,
   work_history: {
@@ -109,6 +110,7 @@ const issueSchema = new mongoose.Schema({
       ret.id = ret._id;
       delete ret._id;
       delete ret.__v;
+      delete ret.original_photo;
       delete ret.repair_photo;
       return ret;
     }
@@ -119,6 +121,7 @@ const issueSchema = new mongoose.Schema({
       ret.id = ret._id;
       delete ret._id;
       delete ret.__v;
+      delete ret.original_photo;
       delete ret.repair_photo;
       return ret;
     }

@@ -7,7 +7,7 @@ import Issue from '../models/Issue.js';
 import Upvote from '../models/Upvote.js';
 
 test('report lifecycle', async t => {
-  const { app, base, request } = await fixture(t);
+  const { app, request } = await fixture(t);
   async function account(role, key = role) {
     const user = await User.create({ name: key, email: key + '@example.org', role, password_hash: 'unused' });
     const token = session(user, app.locals.auth).access_token;
@@ -68,9 +68,21 @@ test('report lifecycle', async t => {
   await t.test('upload, private report, scoped map and votes', async () => {
     assert.equal((await upload('wrong file')).status, 422);
     assert.equal((await upload(Buffer.alloc(10 * 1024 ** 2 + 1))).status, 413);
-    const image = await fetch(base + image_url);
-    assert.equal(image.headers.get('content-type'), 'image/png');
-    assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+    assert.equal((await upload(png.subarray(0, 14))).status, 422);
+    assert.equal(image_url, path + '/photo');
+    assert.equal((await request(image_url)).status, 401);
+    for (const actor of [other, roads, water]) assert.equal((await actor.get(image_url)).status, 404);
+    for (const actor of [citizen, admin, senior]) {
+      const photo = await actor.get(image_url);
+      assert.equal(photo.status, 200);
+      assert.equal(photo.headers.get('content-type'), 'image/webp');
+      assert.match(photo.headers.get('cache-control'), /private, no-store/);
+    }
+    assert.equal(created.data.original_photo, undefined);
+    assert.equal((await citizen.get(path)).data.original_photo, undefined);
+    assert.equal((await citizen.get('/issues')).data[0].original_photo, undefined);
+    assert.equal((await Issue.findById(id)).original_photo, undefined);
+    assert.ok((await Issue.findById(id).select('+original_photo')).original_photo.length);
     assert.equal(created.data.creator.email, undefined);
     assert.equal((await other.get(path)).status, 403);
     assert.equal((await other.post(path + '/upvote')).status, 403);
@@ -107,6 +119,8 @@ test('report lifecycle', async t => {
     assert.equal((await admin.put(management + '/assign', { assigned_to: citizen.id })).status, 400);
     assert.equal((await admin.put(management + '/assign', { assigned_to: roads.id })).data.status, 'IN_PROGRESS');
     assert.equal((await roads.get('/department/issues')).data[0].id, id);
+    assert.equal((await roads.get(image_url)).status, 200);
+    assert.equal((await water.get(image_url)).status, 404);
     assert.equal((await water.get('/department/issues')).data.length, 0);
     assert.equal((await water.get(path)).status, 403);
     assert.equal((await water.put(assigned + '/resolve')).status, 403);
@@ -197,6 +211,7 @@ test('report lifecycle', async t => {
     assert.equal(resolved.data.status, 'RESOLVED');
     assert.equal(resolved.data.work_history.at(-1).remarks, 'Replaced the lamp');
     assert.equal(resolved.data.has_repair_photo, true);
+    assert.equal((await roads.get(image_url)).status, 200);
     assert.equal(resolved.data.repair_photo, undefined);
     assert.equal((await roads.get(assigned + '/photo')).headers.get('content-type'), 'image/webp');
     assert.equal((await water.get(assigned + '/photo')).status, 404);
