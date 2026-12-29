@@ -5,5 +5,9 @@ import Upvote from '../models/Upvote.js';
 export default async function connectDB(uri) {
   await mongoose.connect(uri);
   // Wait for unique indexes without dropping or rebuilding existing collections.
-  await Promise.all([User.init(), Upvote.init()]);
+  try {
+    await Promise.all([User.init(), Upvote.init()]);
+  } catch (cause) {
+    throw new Error('MongoDB index initialization failed', { cause });
+  }
 }
