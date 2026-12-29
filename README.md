@@ -65,7 +65,7 @@ The server uses [Google's ID-token verification flow](https://developers.google.
 
 ### Password recovery
 
-Set `FRONTEND_URL` to the trusted browser origin. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` for authenticated SMTP. Port 465 uses implicit TLS. Other ports require STARTTLS. Restart the API and send a test reset to an account you control. Missing configuration disables recovery. Google-only users sign in through Google.
+Set `FRONTEND_URL` to the trusted frontend origin and `MAIL_FROM` to a verified sender. Use `EMAIL_PROVIDER=brevo` with a backend-only `BREVO_API_KEY` on Render Free. For local SMTP, leave `EMAIL_PROVIDER` unset or choose `smtp` and configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASS`. Port 465 uses implicit TLS. Other SMTP ports require STARTTLS. Missing settings disable recovery. Google-only users sign in through Google. See [email delivery configuration](backend/README.md#email-delivery).
 
 Following the [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html), requests receive the same response for known and unknown addresses. The email contains a random link valid for 15 minutes. The token travels in the URL fragment. Only its digest and expiry are stored in MongoDB. A successful reset consumes the token in one database update, invalidates earlier JWTs and requires a fresh login.
 

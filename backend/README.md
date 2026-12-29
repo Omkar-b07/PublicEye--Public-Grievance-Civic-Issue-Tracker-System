@@ -45,3 +45,22 @@ Use the backend directory as Docker context with ./Dockerfile. The service liste
 Set NODE_ENV=production, an independent random JWT_SECRET of at least 32 characters, CLIENT_ORIGINS with explicit HTTPS origins, and MONGODB_URI with the Atlas database name. Use an Atlas database user scoped to the application database with index creation privileges. Allow the Render service's outbound addresses in Atlas. Verify the trusted proxy count before using TRUST_PROXY_HOPS=1. Preserve existing Google and recovery settings independently in the host environment. Never put secrets into the Docker build context.
 
 Run `npm test` for integration tests against short-lived, separate MongoDB processes. The test fixture does not use the application's database URI or send real email.
+
+## Email delivery
+
+Choose exactly one backend transport. Restart the API after changing its environment. Never put email credentials in frontend variables, Git, the Dockerfile or a build argument.
+
+For Render Free, configure these values in the service environment alongside the existing authentication and database settings.
+
+```dotenv
+EMAIL_PROVIDER=brevo
+BREVO_API_KEY=<Brevo API key>
+MAIL_FROM=PublicEye <verified-sender@example.org>
+FRONTEND_URL=https://your-frontend.example.org
+```
+
+Use a verified Brevo sender (a bare email address is also accepted) and a transactional API key from Brevo's SMTP & API settings. The SMTP key is a separate credential. Use the actual deployed HTTPS frontend origin with no path. Include it in CLIENT_ORIGINS. The frontend serves the same PublicEye logo at /publiceye-email.png. Verify that this file is publicly readable after frontend deployment. Disable link tracking for password reset mail and verify that the link fragment survives any provider rewriting before enabling live recovery.
+
+The [Brevo transactional API](https://developers.brevo.com/reference/send-transac-email) receives HTML and plain text over HTTPS. Each event has a stable idempotency key and a ten-second request deadline. There are no automatic retries or cross-provider failovers. Invalid credentials, rate limits, timeouts and unconfirmed delivery invalidate the pending reset. An email arriving after a timeout can contain an unusable link. Request another reset if needed. Confirmation failures never reverse a completed password change.
+
+For local testing, omit EMAIL_PROVIDER or set it to smtp. Keep the existing SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS, MAIL_FROM and FRONTEND_URL. SMTP retains the embedded CID logo. Both providers use the same 15-minute single-use reset links. GET /auth/config reports configuration availability only. It does not validate live delivery. Automated tests use simulated mail transports and disposable databases.

@@ -1,26 +1,20 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createTransport } from 'nodemailer';
+import { delivery } from '../email/delivery.js';
 import { passwordReset, passwordChanged, resetMinutes } from '../email/password.js';
 import User from '../models/User.js';
 
-export function emailSender(env) {
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, FRONTEND_URL } = env;
-  const port = Number(SMTP_PORT || 587);
-  if (![SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM, FRONTEND_URL].every(Boolean)) return null;
+export function emailSender(env, adapters) {
+  const { FRONTEND_URL } = env;
   let origin;
   try { origin = new URL(FRONTEND_URL); } catch { return null; }
+  if (origin.username || origin.password) return null;
   const local = env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(origin.hostname);
   if (origin.protocol !== 'https:' && !(local && origin.protocol === 'http:')) return null;
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
-  const transport = createTransport({
-    host: SMTP_HOST, port, secure: port === 465, requireTLS: true,
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-    disableFileAccess: true, disableUrlAccess: true,
-  });
-  const deliver = (email, message) => transport.sendMail({ from: MAIL_FROM, to: { address: email }, ...message });
+  const deliver = delivery(env, origin.origin, adapters);
+  if (!deliver) return null;
   return {
-    sendReset: (email, token, name) => deliver(email, passwordReset(origin.origin, name, token)),
-    sendPasswordChanged: (email, name, at) => deliver(email, passwordChanged(origin.origin, name, at)),
+    sendReset: (email, token, name) => deliver(email, passwordReset(origin.origin, name, token), 'reset:' + token),
+    sendPasswordChanged: (email, name, at) => deliver(email, passwordChanged(origin.origin, name, at), 'changed:' + at.toISOString()),
   };
 }
 
