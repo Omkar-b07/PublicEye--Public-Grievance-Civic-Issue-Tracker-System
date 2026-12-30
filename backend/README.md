@@ -22,11 +22,31 @@ The API returns a safe `detail` for failures. Duplicate registration or a Google
 ## Report endpoints
 
 - `GET /issues` accepts skip, limit, status, priority, category, search and verified_only. The default page size is 100. Search treats punctuation literally. `GET /issues/map` returns map points. `GET /issues/:id` returns one report.
-- `POST /issues` accepts multipart form fields title, description, category, latitude, longitude, optional priority, address and image. Only citizens submit reports. Images support JPEG, PNG, GIF and WebP up to 10 MB.
+- `POST /issues` accepts multipart form fields title, description, category, latitude, longitude, optional priority, address and image. Only citizens submit reports. See the image limits below.
 - `POST /issues/:id/upvote` toggles a vote. `POST /issues/:id/feedback` accepts rating 1–5 and optional text. `POST /issues/:id/flag-false` escalates a disputed resolution. Only the reporter can rate or dispute a resolved issue.
 - Administrators use `GET /admin/issues`, `GET /admin/departments`, `GET /admin/issues/:id/duplicates`, and `PUT /admin/issues/:id/{verify,reject,assign,status}`. Assignment takes `assigned_to` and status takes `status`. Admin status and delete routes remain available under both `/issues/:id` and `/admin/issues/:id`, with `/status` appended for PUT.
-- Departments use `GET /department/issues` and `PUT /department/issues/:id/{resolve,escalate}`. Their reports must be assigned to their own account.
-- Senior authorities use `GET /escalation/issues`, `GET /escalation/overdue`, `PUT /escalation/issues/:id/intervene` and `POST /escalation/auto-escalate`. The action checks high, medium and low priority deadlines at 24, 72 and 120 hours from creation. Administrators retain API access to department and escalation endpoints.
+- A dispute accepts an optional `reason` (up to 1,500 characters). Once a rating or dispute is recorded, the other action is blocked for that resolution.
+
+### Department and oversight routes
+
+Department users can act only on their own assignments. Senior authorities have access to the escalation routes. Administrators can use both sets of routes. All requests require a bearer token.
+
+| Method and path | Behaviour |
+| --- | --- |
+| `GET /department/issues` | List assigned complaints with deadlines, including closed and disputed work. |
+| `PUT /department/issues/:id/start` | Record the first work start on an active assignment. |
+| `PUT /department/issues/:id/resolve` | Close work after it has started. Send optional `remarks` (up to 2,000 characters) and optional `image` as multipart form data. |
+| `PUT /department/issues/:id/escalate` | Send an active assignment for review once. The department retains the assignment. |
+| `GET /department/issues/:id/photo` | Retrieve the repair image for an accessible assignment. |
+| `GET /escalation/overview` | Return the reporting fields for all complaints and the department directory. Apply filters in the client. |
+| `GET /escalation/issues` | List escalated complaints still open or disputed. |
+| `GET /escalation/overdue` | List overdue assignments. Deadlines are measured from submission. |
+| `GET /escalation/issues/:id/photo` | Retrieve a repair image for review. |
+| `POST /escalation/auto-escalate` | Escalate eligible overdue work. Supply `ids` with 1–200 IDs to limit the action. Omitting `ids` targets all eligible complaints. |
+| `PUT /escalation/issues/:id/intervene` | Resolve an eligible overdue, escalated or disputed complaint. Decision `remarks` are optional. |
+| `PUT /escalation/issues/:id/reopen` | Return an assigned disputed resolution to the department. Include required `remarks` of up to 2,000 characters. The original deadline stays in effect. |
+
+See [reporting and deadline definitions](../docs/operations.md#senior-authority-reporting) for how these events affect the dashboard.
 
 ## Data handling
 

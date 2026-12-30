@@ -1,8 +1,137 @@
-# PublicEye 2.0
+# PublicEye · Civic issue tracker
 
-PublicEye is a civic grievance tracker. A citizen submits a location and an optional photo. An administrator checks the report, a department handles it, and senior authorities review overdue work or disputed resolutions.
+PublicEye connects residents with the teams responsible for fixing local problems. A resident can pin a pothole on a map, follow its repair and challenge a resolution if the road is still unsafe. Each handoff leaves a record of who needs to act next.
+
+**[Open PublicEye](https://public-eye-public-grievance-civic-i-ten.vercel.app/login)** · [Try the demo](#try-the-demo) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Local setup](#local-setup) · [API guide](backend/README.md)
+
+[![PublicEye sign-in page with a city illustration and four demo roles](docs/screenshots/login.webp)](https://public-eye-public-grievance-civic-i-ten.vercel.app/login)
+
+## Try the demo
+
+**No account required.** Choose a role below or use **Explore PublicEye** on the sign-in page.
+
+| Open a dashboard | What to try |
+| --- | --- |
+| [Citizen](https://public-eye-public-grievance-civic-i-ten.vercel.app/demo?role=citizen) | Choose a reporting category, submit a sample issue, switch between cards and a map, then inspect a resolution. |
+| [Admin](https://public-eye-public-grievance-civic-i-ten.vercel.app/demo?role=admin) | Compare the two bus-stop pothole reports, verify one and assign a team. |
+| [Department](https://public-eye-public-grievance-civic-i-ten.vercel.app/demo?role=department) | Sort assignments by deadline, start work, add repair notes and check the work history. |
+| [Senior authority](https://public-eye-public-grievance-civic-i-ten.vercel.app/demo?role=senior_authority) | Review a disputed repair, compare departments and download a filtered CSV. |
+
+### Follow one complaint through all four roles
+
+1. Open the **Admin** demo. Verify **Pothole beside the bus stop** and assign it to **Roads & Sidewalks**.
+2. Use the **role selector at the top of the same tab** to switch to **Department**. Select **Start work**, then **Mark resolved**. Add a note and confirm.
+3. Switch to **Citizen**, open the same report and dispute the resolution.
+4. Switch to **Senior authority** and open **Disputed Complaints**. Review the timeline, choose **Reopen** and explain what still needs repair.
+
+Each tab starts with 18 fictional complaints. Changes stay in memory until you reset, refresh or leave the demo. Role switching grants no access to live accounts or records. Deletion, GPS and address lookup are disabled in the demo. Use fictional details only. [How demo isolation works](frontend/src/demo/README.md)
+
+## Screenshots
+
+The dashboard views below use fictional records. Open a dashboard image to inspect it at full size. The sign-in screenshot shows the layout with optional providers disabled.
+
+| Citizen · reporting shortcuts | Administrator · verification queue |
+| --- | --- |
+| [![Citizen portal showing illustrated issue categories and recent reports](docs/screenshots/citizen.webp)](docs/screenshots/citizen.webp) | [![Admin dashboard with status cards, filters and verification actions](docs/screenshots/admin.webp)](docs/screenshots/admin.webp) |
+| **Department · assignments and deadlines** | **Senior authority · service overview** |
+| [![Department queue showing assigned work and deadlines](docs/screenshots/department.webp)](docs/screenshots/department.webp) | [![Senior authority dashboard with complaint totals and service metrics](docs/screenshots/authority.webp)](docs/screenshots/authority.webp) |
+
+<details>
+<summary>View analytics, department performance, dispute review and mobile layout</summary>
+
+### Analytics and reporting
+
+![Authority analytics with date and department filters, monthly reports and complaint categories](docs/screenshots/analytics.webp)
+
+### Department performance
+
+![Assigned and resolved work, resolution time and citizen ratings](docs/screenshots/performance.webp)
+
+### Dispute review
+
+![A senior reviewer reads a resident’s dispute and the recorded repair history before making a decision](docs/screenshots/dispute.webp)
+
+### Mobile citizen dashboard
+
+<img src="docs/screenshots/mobile.webp" width="320" alt="Mobile citizen dashboard with category shortcuts and bottom navigation">
+
+</details>
+
+## Features
+
+### Reporting and case management
+
+- **Citizen portal** — Submit a title, description, category, priority and map pin. Attach an optional photo, use device location with permission, look up an address or enter a landmark manually. Search personal reports, filter by status, upvote and give a one-to-five-star rating with comments or dispute a resolution.
+- **Admin dashboard** — Filter by status, category and priority. Compare potential duplicates, verify or reject submissions, assign verified reports, review department workloads and search the user directory. Copy full report IDs, open locations in OpenStreetMap and confirm destructive actions.
+- **Department dashboard** — Separate newly assigned work from repairs already underway. Search and sort queues, monitor deadlines, escalate work, record resolution remarks and attach a repair photo. Review before-and-after images, the activity timeline and performance metrics.
+- **Senior authority dashboard** — Filter by submission date and department, investigate overdue work, escalate eligible complaints in batches and record decisions. Reopen disputed repairs or intervene to resolve them. Export aggregate analytics and department comparisons with spreadsheet formula protection.
+
+The report form supports Roads & Sidewalks, Water & Plumbing, Sanitation & Waste, Street Lighting, Parks & Recreation, Public Safety and Other.
+
+### Complaint lifecycle
+
+```mermaid
+flowchart LR
+    P[Pending] -->|Verify| V[Verified]
+    P -->|Reject| X[Rejected]
+    V -->|Assign| W[In progress]
+    W -->|Complete repair| R[Resolved]
+    W -->|Escalation or overdue review| A[Senior review]
+    R -->|Citizen disputes| A
+    A -->|Reopen disputed repair| W
+    A -->|Intervene| R
+```
+
+Assignment sets `IN_PROGRESS`. Starting work records a separate timestamp. Disputes and escalations are review flags, so a disputed resolution remains visible as active work in the authority dashboard.
+
+Deadlines run from submission. **High** priority allows 24 hours, **medium** 72 hours and **low** 120 hours. Reopening preserves the original deadline. Reporting includes completion rate, average resolution time, on-time resolution percentage and citizen satisfaction. [Metric definitions and CSV rules](docs/operations.md#senior-authority-reporting)
+
+### Accounts, privacy and storage
+
+- Email and password registration signs in new citizens immediately. Profile settings support name and phone updates. Staff roles require separate provisioning.
+- Google Identity Services is optional. The API verifies the Google credential and identifies accounts by subject. Matching email addresses alone never merge accounts.
+- Password recovery uses a single-use link valid for 15 minutes. A successful reset invalidates earlier sessions and triggers a confirmation email. Brevo HTTPS and SMTP support branded HTML and plain text.
+- The Express API checks JWTs, stored roles, ownership and department assignments. It rate-limits authentication requests and restricts production browser origins. Passwords are hashed with bcryptjs.
+- New complaint and repair images are validated, stripped of metadata, resized to fit 1600 × 1600 and stored as WebP in MongoDB. Authenticated routes serve images separately from report JSON. Legacy uploads require their original files.
+
+The browser stores the JWT in local storage. Logout clears it locally and other tabs refresh. A copied token can remain valid until expiry or password reset. Outside the demo, address lookup sends the selected coordinates to Nominatim. OpenStreetMap supplies map tiles.
+
+## Architecture
+
+The React frontend runs on Vercel. The Express API runs in a Node.js Docker container on Render and connects to MongoDB Atlas.
+
+```mermaid
+flowchart LR
+    UI[React + Vite] -->|Signed-in requests| API[Express REST API]
+    UI -->|Demo only| D[In-memory sample data]
+    UI --> M[Leaflet + OpenStreetMap]
+    API -->|Mongoose| DB[(MongoDB Atlas)]
+    API --> G[Google ID verification]
+    API --> E[Brevo HTTPS or SMTP]
+```
+
+### Main components
+
+| Area | Source | Responsibility |
+| --- | --- | --- |
+| Navigation and session | [App](frontend/src/App.jsx) · [AuthContext](frontend/src/context/AuthContext.jsx) · [MainLayout](frontend/src/layouts/MainLayout.jsx) | React Router guards, session restoration, role redirects and responsive navigation |
+| Account screens | [Credentials](frontend/src/components/Credentials.jsx) · [GoogleButton](frontend/src/components/GoogleButton.jsx) · [Recovery](frontend/src/pages/Recovery.jsx) | Login, signup, Google sign-in and password reset |
+| Citizen experience | [Dashboard](frontend/src/pages/Dashboard.jsx) · [ReportIssue](frontend/src/pages/ReportIssue.jsx) · [IssueDetail](frontend/src/pages/IssueDetail.jsx) | Submission, search, feedback and dispute actions |
+| Maps and photos | [MapComponent](frontend/src/components/MapComponent.jsx) · [ImageUploader](frontend/src/components/ImageUploader.jsx) · [ReportPhoto](frontend/src/components/ReportPhoto.jsx) | Leaflet maps, image selection and authenticated image retrieval |
+| Administration | [Admin](frontend/src/pages/Admin.jsx) · [AdminViews](frontend/src/components/AdminViews.jsx) | Verification, assignments, workloads and user directory |
+| Field work | [Department](frontend/src/pages/Department.jsx) · [DepartmentWork](frontend/src/components/DepartmentWork.jsx) | Work queues, repair evidence and history |
+| Oversight | [SeniorAuthority](frontend/src/pages/SeniorAuthority.jsx) · [AuthorityReview](frontend/src/components/AuthorityReview.jsx) · [Reporting utilities](frontend/src/utils/authority.js) | Disputes, Recharts dashboards, SLA calculations and CSV exports |
+| Data access | [Axios client](frontend/src/api/axios.js) · [Issues API](frontend/src/api/issuesApi.js) · [Demo store](frontend/src/demo/store.js) | API requests and the separate in-memory demo adapter |
+| Server | [Startup](backend/server.js) · [Express app](backend/app.js) · [Routes](backend/routes) · [Auth middleware](backend/middleware/auth.js) | Runtime checks, request validation, permissions and workflow endpoints |
+| Persistence | [User](backend/models/User.js) · [Issue](backend/models/Issue.js) · [Upvote](backend/models/Upvote.js) | Accounts, assignments, photos, work history, feedback and votes |
+| Backend services | [Image processing](backend/utils/imageUpload.js) · [Deadlines](backend/utils/sla.js) · [Duplicate detection](backend/utils/duplicateDetection.js) · [Recovery mail](backend/utils/recovery.js) | Multer and Sharp uploads, service deadlines, similarity checks and email delivery |
 
 ## Local setup
+
+```sh
+git clone https://github.com/Omkar-b07/PublicEye--Public-Grievance-Civic-Issue-Tracker-System.git
+cd PublicEye--Public-Grievance-Civic-Issue-Tracker-System
+```
 
 Use Node.js 22.13 or later in the 22.x line and a running MongoDB instance. The tests use a local MongoDB 8 executable. Keep existing environment files when upgrading.
 
@@ -32,51 +161,19 @@ Use Node.js 22.13 or later in the 22.x line and a running MongoDB instance. The 
 
 4. Open [PublicEye locally](http://localhost:5173). The API defaults to port 8000. Sign up with a full name, email, password and confirmation. A phone number is optional. Signup signs you in immediately.
 
-No demo users or sample reports are created. Public accounts always start as citizens. Existing staff can use their original email and password. For a fresh database, an authorised database operator must provision staff roles separately after checking each user's identity. There is no public role-selection endpoint.
+Normal startup leaves the database unseeded. The browser demo works independently of MongoDB. Public accounts always start as citizens. Existing staff can use their original email and password. For a fresh database, an authorised database operator must provision staff roles separately after checking each user's identity. There is no public role-selection endpoint.
 
-## How the application works
+### Configuration and deployment
 
-| Role | Home | What you can do |
-| --- | --- | --- |
-| Citizen | `/dashboard` | Search your reports, switch between cards and map, submit issues, upvote, rate or dispute resolutions |
-| Administrator | `/admin` | Verify, reject, check for duplicates, assign a department, delete reports and inspect analytics |
-| Department | `/department` | Review assigned work, resolve issues or escalate them for help |
-| Senior authority | `/senior-authority` | Review overdue and escalated work, run the overdue check and intervene |
+| Location | Settings |
+| --- | --- |
+| [Frontend environment](frontend/.env.example) | Set `VITE_API_URL` to the public API origin before building. Vite includes this value in the browser bundle. |
+| [Backend environment](backend/.env.example) | Configure `MONGODB_URI`, `JWT_SECRET` and `CLIENT_ORIGINS`. Keep credentials on the server. |
+| Optional integrations | Set `GOOGLE_CLIENT_ID` for Google sign-in. Recovery requires `FRONTEND_URL`, `MAIL_FROM` and credentials for the selected `EMAIL_PROVIDER`. |
+| [Vercel](frontend/vercel.json) | Use root `frontend`, build command `npm run build` and output directory `dist`. The rewrite handles direct links. |
+| [Render](backend/Dockerfile) | Use Docker with root `backend`. Check `/health/live` for the process and `/health/ready` for database connectivity. |
 
-The React router restores the account through `GET /auth/me` and sends each role to its home. The API checks the stored role and report ownership independently. Profile settings let users edit their name or clear their phone. The browser keeps the existing local storage token convention. Logout removes the token locally and other tabs refresh. An already copied bearer token stays valid until expiry or password reset.
-
-The [Express API guide](backend/README.md) covers request fields, status codes, uploads and access rules. The dashboards use real API responses, including all pages for counts and filtered analytics. Leaflet displays OpenStreetMap tiles. The browser requests location access only when you use **My location**. **Look up address** sends the selected coordinates to Nominatim. An address can also be entered manually.
-
-## What changed in V2
-
-1. **Interface.** The current app entry had been pointing to an unrelated demo. PublicEye's React pages and routes are connected again. Shared forms, status labels, queues and loading states use navy, blue and teal. Inter loads locally from the installed font package. The mobile menu and form controls support keyboard navigation.
-2. **Password access.** Express validates registration, hashes passwords with bcryptjs and returns a PublicEye JWT. Unique indexes reject duplicate addresses and phone numbers. The console code flow has been removed from signup, profile changes and recovery.
-3. **Google access.** Both entry forms use Google Identity Services when configured. Express verifies the credential and looks up the unique Google subject. An email match alone cannot sign someone into an existing account.
-4. **Security.** Startup requires a configured JWT secret. Authentication is rate limited. Browser origins are checked explicitly, inputs are validated, and private authentication fields are excluded from responses. Production and local startup leave existing users and reports alone.
-5. **Regression coverage.** The API and browser suites exercise registration, role checks and the report lifecycle using disposable local data.
-
-## Optional sign-in and email settings
-
-### Google
-
-Create a Web application client in [Google Cloud](https://console.cloud.google.com/auth/clients). Add the exact browser origins you use, such as `http://localhost:5173`, under authorised JavaScript origins. Put the public client ID in `GOOGLE_CLIENT_ID` in `backend/.env`, restart the API and reload the page. No Google client secret is needed. The API supplies this ID to both forms through `GET /auth/config`. Leaving it empty hides Google sign-in and disables `POST /auth/google`.
-
-The server uses [Google's ID-token verification flow](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) and requires a verified email. A new subject gets a passwordless citizen account only when the email is unused. If a different account already owns the email, use its original sign-in method.
-
-### Password recovery
-
-Set `FRONTEND_URL` to the trusted frontend origin and `MAIL_FROM` to a verified sender. Use `EMAIL_PROVIDER=brevo` with a backend-only `BREVO_API_KEY` on Render Free. For local SMTP, leave `EMAIL_PROVIDER` unset or choose `smtp` and configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASS`. Port 465 uses implicit TLS. Other SMTP ports require STARTTLS. Missing settings disable recovery. Google-only users sign in through Google. See [email delivery configuration](backend/README.md#email-delivery).
-
-Following the [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html), requests receive the same response for known and unknown addresses. The email contains a random link valid for 15 minutes. The token travels in the URL fragment. Only its digest and expiry are stored in MongoDB. A successful reset consumes the token in one database update, invalidates earlier JWTs and requires a fresh login.
-
-## Upgrading an existing installation
-
-- Keep the existing MongoDB database and uploads directory. Back them up before rollout. This version retains string IDs, roles, bcrypt hashes, issue references and upvote indexes. Mongoose 9 adds a unique sparse `google_sub` index. Existing accounts can omit the new fields. No data migration, collection drop, default account insertion or backfill runs at startup.
-- Run against a staging copy before rollout, especially if upgrading from an older MongoDB server. The dependency update uses Mongoose 9 and MongoDB Node driver 7. Test coverage uses MongoDB 8. Keep the database user's index creation permissions in mind on first startup.
-- Review any demo accounts created by earlier versions and rotate historical credentials that may have been exposed. Existing accounts are never deleted automatically. An unexpired V1 token can still work if the signing key is unchanged. Rotating the key requires everyone to sign in again.
-- Use `NODE_ENV=production`, an explicit `MONGODB_URI`, and a random `JWT_SECRET` of at least 32 characters. `ACCESS_TOKEN_EXPIRE_MINUTES` defaults to 10080. Supply exact comma-separated frontend origins in `CLIENT_ORIGINS`. Production startup requires a nonempty list of exact HTTPS origins, without paths or trailing slashes. Only set `TRUST_PROXY_HOPS` if the trusted reverse proxy chain has a known fixed length.
-- Set the public `VITE_API_URL` before building the frontend. Keep secrets out of Vite settings. The existing Vercel and nginx rules route deep links to the SPA. Configure the API environment separately on the backend host. New uploads persist in MongoDB. Back up any pre-existing files in `UPLOAD_DIR` separately. Local attachment URLs now require authenticated requests.
-- For the existing local Docker Compose stack, supply `JWT_SECRET` through the shell or the ignored root `.env`. Compose serves the UI at `http://localhost:3000`. It uses a named MongoDB volume and a separate uploads volume. The local Compose configuration does not pass optional Google or mail settings by default.
+See the [operations guide](docs/operations.md) for Google setup, email, Docker Compose, upgrade precautions and the [optional 50-report local database demo](docs/operations.md#local-database-demo). The [backend guide](backend/README.md) lists endpoints, permissions, upload limits and production checks.
 
 ## Verification
 
@@ -93,40 +190,4 @@ npm audit --prefix frontend
 
 Tests require `mongod` on the path or `MONGOD_BIN` pointing to the executable, and installed Chrome or `BROWSER_CHANNEL=msedge`. Browser tests use loopback port 5243 and save screenshots in ignored `frontend/test-results/`. The test fixture creates a separate database process and upload directory, then removes its temporary directory. It never reads the application database URI.
 
-The tests cover legacy and new logins, invalid credentials, duplicate signups, reset expiry and reuse, CORS, rate limits, all four roles, session restoration, logout, maps, uploads, upvotes, analytics, escalation, feedback and mobile layouts. Test Google credentials are locally signed and verified by the Google library with a test public key. The browser intercepts the Google widget, geocoding and map tiles. Reset email is captured locally. Check real Google consent, SMTP delivery, maps and device location permissions in your configured environment before release.
-
-## Senior authority reporting (V2.2C)
-
-The senior authority and admin roles can access the reporting API. The dashboard filters the complete reporting response before pagination, charting or export. Dates include both selected submission days in UTC. A department filter uses the current assignment. Monthly points count submissions in each recorded UTC month. Months without recorded submissions have no plotted point.
-
-- Total counts all matching complaints, including rejections. Active (pending work) excludes rejections and undisputed resolutions. A dispute remains active until decided. The status donut separates disputes from resolved complaints.
-- Assigned counts reports currently linked to the department, including closed cases. Resolution percentage is 100 × undisputed resolved / assigned. Overall, the denominator is total complaints.
-- Overdue counts unresolved in-progress reports past the original submission deadline. High, medium and low priorities allow 24, 72 and 120 hours respectively. Escalated counts active reports with an escalation timestamp, including escalated disputes. These queues overlap.
-- Average resolution hours use the arithmetic mean of final resolution time minus submission time for undisputed resolutions with valid, ordered timestamps. SLA compliance is 100 × on-time resolutions / measured resolutions. Only resolutions with valid times and a known deadline qualify. Meeting the deadline exactly counts as on time. Open cases are excluded.
-- Satisfaction is the mean of recorded whole-number ratings from 1 through 5. Missing observations and zero denominators display as a dash and export as empty cells. Counts can legitimately be zero.
-- Reopening requires a disputed resolution, an assigned department and a decision note. The original SLA remains in force. Reopening clears the current escalation, start and resolution timestamps and preserves recorded history. Historical disputes may have no reason. The API accepts an optional reason on the existing citizen dispute request.
-- CSV downloads contain aggregate results only. The analytics summary uses hours, percentages and ratings out of five. The department export uses the table columns. Formula-like cells are prefixed with an apostrophe and fields are quoted.
-
-## Local recruiter demo (V2.2D)
-
-Install both projects' dependencies and Google Chrome. Start a standalone local MongoDB process bound only to 127.0.0.1 on port 27019 with a dedicated local data directory. In a development shell without database or hosting variables, run
-
-```sh
-cd backend
-npm run seed:demo
-npm run demo:verify
-npm run demo:open
-```
-
-Only the first command seeds records. It targets **publiceye_demo** directly, checks the server settings before writes, and never loads an application environment file. Reruns skip existing IDs and retain manual workflow changes. No reset, collection clearing or automatic seeding occurs. Keep the generated passwords and original timestamp in `~/.publiceye-demo/accounts.json` private and outside Git. Protect that folder with your OS account permissions. The same folder holds illustrative uploads. If credentials are lost, seeding cannot restore access to existing accounts.
-
-Verification uses a headless Chrome session on loopback ports 5200–5203 and API port 8021. It checks the original scenarios, including a pending duplicate pair and an unrated repair, so run it before acting on these examples. Opening the demo uses ports 5190–5193 and API port 8020 with a fresh local signing key. Each tab uses a separate origin to keep logins independent. Close the demo browser to stop these servers. Normal startup does not enable the demo banner or the demo-only owner photo endpoint.
-
-* Citizen — open My reports and look for the hill access track. Inspect its timeline, compare the photographs and try feedback. Use the map to see personal reports.
-* Administrator — inspect the two bus bay pothole submissions in Duplicate Reports, then verify and assign a different pending report.
-* Parks & Recreation — compare newly assigned work with ongoing repairs and review deadlines and performance.
-* Senior authority — inspect disputes, overdue work and department comparisons. Export the analytics and department CSVs.
-
-The initial 50 fictional reports use approximate public landmarks. Dates are relative to first seed time. Deadlines continue to age. Disputed resolutions count as RESOLVED by stored status but remain active in authority reporting. Pending and rejected reports have no assignment.
-
-Five existing project pictures illustrate common categories. The access track uses the US Department of Energy's public-domain SLAC landfill cleanup photographs [before](https://www.flickr.com/photos/departmentofenergy/7516257428/) and [after](https://www.flickr.com/photos/departmentofenergy/7516258368/), from different viewpoints at a different site. They illustrate a cleanup, not evidence of an incident at the mapped location. Missing photos are left empty.
+The tests cover legacy and new logins, invalid credentials, duplicate signups, reset expiry and reuse, CORS, rate limits, all four roles, session restoration, logout, demo isolation and reset, maps, uploads, upvotes, analytics, escalation, feedback and mobile layouts. Test Google credentials are locally signed and verified by the Google library with a test public key. The workflow test intercepts the Google widget, geocoding and map tiles. Reset email is captured locally. Check real Google consent, email delivery, maps and device location permissions in your configured environment before release.
