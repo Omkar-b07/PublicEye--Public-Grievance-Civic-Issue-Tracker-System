@@ -17,9 +17,11 @@ services:
     ports:
       - "8000:8000"
     environment:
+      - NODE_ENV=development
       - PORT=8000
       - MONGODB_URI=mongodb://mongodb:27017/publiceye
-      - JWT_SECRET=change-this-to-a-secure-secret-key-in-prod
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in the local environment}
+      - CLIENT_ORIGINS=http://localhost:3000
     depends_on:
       - mongodb
     volumes:

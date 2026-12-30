@@ -1,76 +1,24 @@
-import express from 'express';
-import cors from 'cors';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import dotenv from 'dotenv';
-
+import 'dotenv/config';
 import connectDB from './config/db.js';
-import { seedDatabase } from './utils/seed.js';
+import { createApp } from './app.js';
+import { startupFailure } from './config/startupFailure.js';
 
-import authRouter from './routes/auth.js';
-import issuesRouter from './routes/issues.js';
-import adminRouter from './routes/admin.js';
-import departmentRouter from './routes/department.js';
-import escalationRouter from './routes/escalation.js';
+let stage = 'configuration';
+try {
+  const app = createApp();
+  stage = 'missing MONGODB_URI';
+  if (process.env.NODE_ENV === 'production' && !process.env.MONGODB_URI) throw new Error();
+  stage = 'MongoDB connection';
+  await connectDB(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/publiceye');
+  stage = 'HTTP listener';
+  const port = Number(process.env.PORT || 8000);
+  app.listen(port, () => console.log('PublicEye API started.'))
+    .on('error', fail);
+} catch (error) {
+  fail(error);
+}
 
-dotenv.config();
-
-const app = express();
-const PORT = process.env.PORT || 8000;
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const allowedOrigins = (process.env.CLIENT_ORIGINS || '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-app.use(cors({
-  origin(origin, callback) {
-    // Requests without an Origin header include local tools and health checks.
-    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    return callback(new Error('Origin not allowed by CORS'));
-  },
-}));
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-app.use('/static', express.static(path.join(__dirname, 'static')));
-
-app.use('/auth', authRouter);
-app.use('/issues', issuesRouter);
-app.use('/admin', adminRouter);
-app.use('/department', departmentRouter);
-app.use('/escalation', escalationRouter);
-
-app.get('/', (req, res) => {
-  res.json({
-    message: 'Welcome to the Public-Eye API (Node.js/Express)',
-    version: '1.0.0',
-    docs: null,
-  });
-});
-
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    detail: err.message || 'Internal Server Error',
-  });
-});
-
-const startServer = async () => {
-  await connectDB();
-  await seedDatabase();
-  app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-  });
-};
-
-startServer().catch((error) => {
-  console.error('Unable to start server:', error);
+function fail(error) {
+  console.error('Unable to start PublicEye: ' + startupFailure(stage, error));
   process.exit(1);
-});
+}

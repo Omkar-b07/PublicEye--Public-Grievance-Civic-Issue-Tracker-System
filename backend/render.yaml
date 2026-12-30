@@ -1,14 +1,22 @@
-# Public-Eye Server Backup Config
 services:
   - type: web
     name: public-eye-backend
-    env: node
+    runtime: docker
+    plan: free
     rootDir: backend
     region: ohio
-    buildCommand: npm install
-    startCommand: node server.js
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /health/ready
     envVars:
+      - key: NODE_ENV
+        value: production
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
-        generateValue: true
+        sync: false
+      - key: CLIENT_ORIGINS
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"

@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 const upvoteSchema = new mongoose.Schema({
   _id: {
     type: String,
-    default: () => uuidv4(),
+    default: () => randomUUID(),
   },
   user_id: {
     type: String,

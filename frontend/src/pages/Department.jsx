@@ -1,216 +1,112 @@
-import React, { useState, useEffect } from 'react';
-import { Building2, Search, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { createElement, lazy, Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertTriangle, CircleCheck, ClipboardList, RefreshCw, TimerOff, Wrench } from 'lucide-react';
 import toast from 'react-hot-toast';
-import StatusBadge from '../components/StatusBadge';
-import Loader from '../components/Loader';
-import { fetchDepartmentIssues, resolveIssue, escalateIssue } from '../api/issuesApi';
+import { fetchDepartmentIssues } from '../api/issuesApi';
+import { Filters, PageHeader } from '../components/UI';
+import { Empty, Pages, Skeleton } from '../components/AdminViews';
+import DepartmentWork from '../components/DepartmentWork';
+import { useAuth } from '../context/AuthContext';
+import { matches, useReports } from '../utils/reports';
+import { phase, queueFor, sortReports } from '../utils/department';
+import './admin.css';
+import './department.css';
 
-const PRIORITY_COLORS = {
-    HIGH: 'text-red-600 bg-red-50',
-    MEDIUM: 'text-yellow-600 bg-yellow-50',
-    LOW: 'text-green-600 bg-green-50',
-};
+const Performance = lazy(() => import('../components/DepartmentPerformance'));
+const views = [
+  ['assigned', 'Assigned', 'Assigned Reports', ClipboardList, 'blue'],
+  ['working', 'In Progress', 'Work in Progress', Wrench, 'sky'],
+  ['resolved', 'Resolved', 'Resolved Reports', CircleCheck, 'teal'],
+  ['overdue', 'Overdue', 'Overdue Reports', TimerOff, 'rose'],
+  ['escalated', 'Escalated', 'Escalated Reports', AlertTriangle, 'amber'],
+];
 
-const Department = () => {
-    const [issues, setIssues] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [view, setView] = useState('active'); // 'active' | 'resolved'
+function WorkList({ issues, view, now, update }) {
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [priority, setPriority] = useState('');
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const [sort, setSort] = useState('newest');
+  const filters = [search, status, priority, from, until];
+  const filtered = sortReports(issues.filter(i =>
+    (matches(i, search) || ('#' + i.id).toLowerCase().includes(search.trim().toLowerCase())) &&
+    (!priority || priority === i.priority) && (!status || status === phase(i)) &&
+    (!from || Date.parse(i.created_at) >= Date.parse(from + 'T00:00:00')) &&
+    (!until || Date.parse(i.created_at) <= Date.parse(until + 'T23:59:59.999'))), sort);
+  function clear() {
+    setSearch(''); setStatus(''); setPriority(''); setFrom(''); setUntil(''); setSort('newest');
+  }
+  return <section className="panel admin-list work-list">
+    <div className="admin-list-title row between wrap">
+      <h2>{view === 'overview' ? 'Department assignments' : 'Reports'} <span>{filtered.length}</span></h2>
+      {(filters.some(Boolean) || sort !== 'newest') && <button className="link" onClick={clear}>Clear filters</button>}
+    </div>
+    {!!issues.length && <Filters search={search} onSearch={setSearch}>
+      <select aria-label="Filter by status" value={status} onChange={e => setStatus(e.target.value)}>
+        <option value="">All statuses</option>
+        {[...new Set([...issues.map(phase), status].filter(Boolean))].sort().map(value => <option key={value}>{value}</option>)}
+      </select>
+      <select aria-label="Filter by priority" value={priority} onChange={e => setPriority(e.target.value)}>
+        <option value="">All priorities</option>
+        <option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option>
+      </select>
+      <select aria-label="Sort reports" value={sort} onChange={e => setSort(e.target.value)}>
+        <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+        <option value="urgency">Most urgent</option><option value="deadline">Earliest deadline</option>
+      </select>
+      <div className="work-dates">
+        <label>Submitted from<input type="date" value={from} max={until} onChange={e => setFrom(e.target.value)} /></label>
+        <label>Through<input type="date" value={until} min={from} onChange={e => setUntil(e.target.value)} /></label>
+      </div>
+    </Filters>}
+    {from && until && from > until ? <p className="pad error" role="alert">Choose an end date on or after the start date.</p> :
+      filtered.length ? <Pages items={filtered} key={JSON.stringify([...filters, sort])}>
+        {rows => <>
+          <div className="admin-record admin-head" aria-hidden="true"><span>Complaint</span><span>Timeline</span><span>Progress</span><span>Actions</span></div>
+          {rows.map(issue => <DepartmentWork issue={issue} key={issue.id} now={now} update={update} />)}
+        </>}
+      </Pages> : <Empty title={filters.some(Boolean) ? 'No matching reports' : 'No assignments in this view'}
+        text={filters.some(Boolean) ? 'Try another search or clear the filters.' :
+          ['overview', 'assigned'].includes(view) ? 'Reports assigned to your department will appear here.' : 'Open Assigned Reports to see all your work.'} />}
+  </section>;
+}
 
-    useEffect(() => { fetchData(); }, []);
+export default function Department() {
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const current = views.find(([key]) => key === params.get('view'));
+  const view = params.get('view') === 'performance' ? 'performance' : current?.[0] || 'overview';
+  const resource = useReports(fetchDepartmentIssues);
+  const issues = resource.data || [];
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            const data = await fetchDepartmentIssues();
-            setIssues(data);
-        } catch {
-            toast.error('Failed to load department issues. Are you logged in as a department user?');
-        } finally {
-            setLoading(false);
-        }
-    };
+  async function update(operation, message) {
+    resource.replace(await operation());
+    setNow(new Date());
+    toast.success(message);
+  }
 
-    const handleResolve = async (id) => {
-        try {
-            const updated = await resolveIssue(id);
-            setIssues(prev => prev.map(i => i.id === id ? updated : i));
-            toast.success('Issue marked as Resolved! ✅');
-        } catch (e) {
-            toast.error(e?.response?.data?.detail || 'Failed to resolve issue');
-        }
-    };
-
-    const handleEscalate = async (id) => {
-        const confirmed = window.confirm('Escalate this issue to Senior Authority? This flags it as overdue or requiring intervention.');
-        if (!confirmed) return;
-        try {
-            await escalateIssue(id);
-            setIssues(prev => prev.filter(i => i.id !== id));
-            toast.success('Issue escalated to Senior Authority ⚠️');
-        } catch (e) {
-            toast.error(e?.response?.data?.detail || 'Failed to escalate issue');
-        }
-    };
-
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    const filtered = issues
-        .filter(i => view === 'active' ? i.status !== 'RESOLVED' : i.status === 'RESOLVED')
-        .filter(i =>
-            i.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            i.category.toLowerCase().includes(searchQuery.toLowerCase())
-        );
-
-    return (
-        <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                    <Building2 size={28} className="text-blue-600" />
-                    Department Dashboard
-                </h1>
-                <p className="text-gray-500 text-sm mt-1">Manage and resolve civic issues assigned to your department.</p>
-            </div>
-
-            {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {[
-                    { label: 'Active Issues', value: issues.filter(i => i.status !== 'RESOLVED').length, color: 'border-t-blue-400' },
-                    { label: 'High Priority', value: issues.filter(i => i.status !== 'RESOLVED' && i.priority === 'HIGH').length, color: 'border-t-red-400' },
-                    { label: 'Escalated', value: issues.filter(i => i.status !== 'RESOLVED' && i.escalated_at).length, color: 'border-t-orange-400' },
-                    { label: 'Resolved Issues', value: issues.filter(i => i.status === 'RESOLVED').length, color: 'border-t-green-400' },
-                ].map((s, idx) => (
-                    <div key={idx} className={`glass-card p-4 text-center border-t-4 ${s.color}`}>
-                        <div className="text-3xl font-extrabold text-gray-800">{s.value}</div>
-                        <div className="text-xs font-semibold text-gray-500 uppercase mt-1">{s.label}</div>
-                    </div>
-                ))}
-            </div>
-
-            {/* View Toggle */}
-            <div className="flex rounded-2xl overflow-hidden border border-gray-200/60 glass-panel w-fit">
-                <button
-                    onClick={() => setView('active')}
-                    className={`px-5 py-2.5 text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${view === 'active' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-white/60'}`}
-                >
-                    <Building2 size={15} /> Active ({issues.filter(i => i.status !== 'RESOLVED').length})
-                </button>
-                <button
-                    onClick={() => setView('resolved')}
-                    className={`px-5 py-2.5 text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${view === 'resolved' ? 'bg-green-600 text-white' : 'text-gray-600 hover:bg-white/60'}`}
-                >
-                    <CheckCircle2 size={15} /> Resolved ({issues.filter(i => i.status === 'RESOLVED').length})
-                </button>
-            </div>
-
-            {/* Search */}
-            <div className="glass-panel p-4 rounded-2xl">
-                <div className="relative max-w-md">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                    <input
-                        type="text"
-                        className="block w-full pl-10 pr-3 py-2.5 bg-white/60 border border-gray-200/50 rounded-xl focus:ring-2 focus:ring-blue-500 sm:text-sm transition-all"
-                        placeholder="Search assigned issues..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                </div>
-            </div>
-
-            {/* Table */}
-            <div className="glass-card rounded-2xl overflow-hidden animate-slide-up">
-                {loading ? (
-                    <div className="h-64 flex items-center justify-center"><Loader /></div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-200/50">
-                            <thead className="bg-white/40 border-b border-gray-200/50">
-                                <tr>
-                                    {(view === 'active'
-                                        ? ['Issue', 'Category', 'Priority', 'Date Assigned', 'Actions']
-                                        : ['Issue', 'Category', 'Priority', 'Date Resolved', 'Status']
-                                    ).map(h => (
-                                        <th key={h} className={`px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider ${h === 'Actions' || h === 'Status' ? 'text-right' : 'text-left'}`}>
-                                            {h}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-200/50">
-                                {filtered.length > 0 ? filtered.map((issue) => (
-                                    <tr key={issue.id} className={`hover:bg-white/60 transition-colors ${issue.escalated_at ? 'bg-orange-50/40' : ''}`}>
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-3">
-                                                {issue.image_url && (
-                                                    <img className="h-10 w-10 rounded-lg object-cover border border-gray-200 flex-shrink-0"
-                                                        src={issue.image_url.startsWith('http') ? issue.image_url : `${apiUrl}${issue.image_url}`} alt="" />
-                                                )}
-                                                <div>
-                                                    <div className="text-sm font-semibold text-gray-900">{issue.title}</div>
-                                                    <div className="text-xs text-gray-500">{issue.address || `${issue.latitude?.toFixed(3)}, ${issue.longitude?.toFixed(3)}`}</div>
-                                                    {issue.escalated_at && (
-                                                        <span className="text-xs font-semibold text-orange-600">⚠️ Escalated</span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3 text-sm text-gray-600">{issue.category}</td>
-                                        <td className="px-4 py-3">
-                                            <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${PRIORITY_COLORS[issue.priority] || PRIORITY_COLORS.MEDIUM}`}>
-                                                {issue.priority}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3 text-sm text-gray-500 whitespace-nowrap">
-                                            {view === 'active'
-                                                ? new Date(issue.created_at).toLocaleDateString()
-                                                : issue.resolved_at
-                                                    ? new Date(issue.resolved_at).toLocaleDateString()
-                                                    : '—'
-                                            }
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            {view === 'active' ? (
-                                                <div className="flex justify-end gap-2">
-                                                    <button
-                                                        onClick={() => handleResolve(issue.id)}
-                                                        className="text-green-600 hover:text-white hover:bg-green-600 bg-green-50 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-green-200 transition-colors cursor-pointer"
-                                                    >
-                                                        <CheckCircle2 size={13} /> Resolve
-                                                    </button>
-                                                    {!issue.escalated_at && (
-                                                        <button
-                                                            onClick={() => handleEscalate(issue.id)}
-                                                            className="text-orange-600 hover:text-white hover:bg-orange-600 bg-orange-50 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-orange-200 transition-colors cursor-pointer"
-                                                        >
-                                                            <AlertTriangle size={13} /> Escalate
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <div className="flex justify-end">
-                                                    <StatusBadge status={issue.status} />
-                                                </div>
-                                            )}
-                                        </td>
-                                    </tr>
-                                )) : (
-                                    <tr>
-                                        <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
-                                            {issues.filter(i => view === 'active' ? i.status !== 'RESOLVED' : i.status === 'RESOLVED').length === 0
-                                                ? (view === 'active'
-                                                    ? 'No active issues currently assigned to your department.'
-                                                    : 'No resolved issues for your department yet.')
-                                                : 'No issues match your search.'}
-                                        </td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-};
-
-export default Department;
-
+  return <>
+    <PageHeader title={view === 'performance' ? 'Performance' : current?.[2] || 'Department dashboard'}
+      subtitle={user.name || 'Department'}>
+      <button className="btn" disabled={resource.loading} onClick={() => { setNow(new Date()); resource.reload(); }}>
+        <RefreshCw size={16} />Refresh</button>
+    </PageHeader>
+    {resource.loading ? <Skeleton /> : resource.error ?
+      <Empty title="Couldn’t load assignments" text="Check your connection and refresh to try again." /> : <>
+        {view === 'overview' && <section className="admin-metrics" aria-label="Department totals">
+          {views.map(([key, name, , icon, tone]) => <button className="panel" key={key} onClick={() => setParams({ view: key })}>
+            <span className={'symbol ' + tone}>{createElement(icon, { size: 20 })}</span>
+            <strong>{queueFor(issues, key, now).length.toLocaleString()}</strong><span>{name}</span>
+          </button>)}
+        </section>}
+        {view === 'performance' ? <Suspense fallback={<Skeleton />}><Performance issues={issues} now={now} /></Suspense>
+          : <WorkList key={view} issues={queueFor(issues, view, now)} now={now} view={view} update={update} />}
+    </>}
+  </>;
+}

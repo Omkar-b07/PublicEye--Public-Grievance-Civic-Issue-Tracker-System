@@ -1,95 +1,54 @@
-import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
-import { Home, PlusCircle, LayoutDashboard, LogOut, ShieldAlert, AlignLeft, X } from 'lucide-react';
+import { createElement } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Flag, Download, AlertTriangle, Clock3, CircleCheck, Wrench, BarChart3, Building2, ClipboardList, Copy, LayoutDashboard, ListChecks, Settings, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { home } from '../utils/roles';
+import { Brand } from './UI';
 
-const Sidebar = ({ isOpen, toggleSidebar }) => {
-    const { user, logout } = useAuth();
-    const navigate = useNavigate();
-
-    const handleLogout = () => {
-        logout();
-        navigate('/login');
-    };
-
-    const navItems = [];
-
-    // Only allow citizens to see the public feed and report issues
-    if (user?.role === 'citizen' || !user?.role) {
-        navItems.push({ name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard size={20} /> });
-        navItems.push({ name: 'Report Issue', path: '/report', icon: <PlusCircle size={20} /> });
-    }
-
-    if (user?.role === 'admin') {
-        navItems.push({ name: 'Admin Panel', path: '/admin', icon: <ShieldAlert size={20} /> });
-    } else if (user?.role === 'department') {
-        navItems.push({ name: 'Department Panel', path: '/department', icon: <ShieldAlert size={20} /> });
-    } else if (user?.role === 'senior_authority') {
-        navItems.push({ name: 'Authority Dashboard', path: '/senior-authority', icon: <ShieldAlert size={20} /> });
-    }
-
-    return (
-        <>
-            {/* Mobile overlay */}
-            {isOpen && (
-                <div
-                    className="fixed inset-0 bg-gray-900/50 z-20 md:hidden"
-                    onClick={toggleSidebar}
-                />
-            )}
-
-            {/* Sidebar */}
-            <aside
-                className={`fixed md:sticky top-0 left-0 z-30 w-64 h-screen glass-panel transition-transform duration-300 ease-in-out md:translate-x-0 flex flex-col ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
-            >
-                <div className="flex items-center justify-between p-4 border-b border-gray-200/50 h-16">
-                    <NavLink to="/dashboard" className="flex flex-col text-blue-600 hover:scale-105 transition-transform">
-                        <div className="flex items-center gap-2 font-bold text-xl">
-                            <Home size={24} />
-                            <span>PublicEye</span>
-                        </div>
-                        <span className="text-[9px] text-gray-500 font-medium tracking-tight ml-8">Public Grievance Tracker</span>
-                    </NavLink>
-                    <button onClick={toggleSidebar} className="md:hidden text-gray-500 hover:text-gray-700">
-                        <X size={24} />
-                    </button>
-                </div>
-
-                <nav className="flex-1 p-4 space-y-1">
-                    {navItems.map((item) => (
-                        <NavLink
-                            key={item.name}
-                            to={item.path}
-                            className={({ isActive }) =>
-                                `flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ${isActive
-                                    ? 'bg-gradient-to-r from-blue-50 to-blue-100/50 text-blue-700 shadow-sm border border-blue-100'
-                                    : 'text-gray-600 hover:bg-white/60 hover:text-gray-900 hover:shadow-sm'
-                                }`
-                            }
-                            onClick={() => { if (window.innerWidth < 768) toggleSidebar(); }}
-                        >
-                            {item.icon}
-                            {item.name}
-                        </NavLink>
-                    ))}
-                </nav>
-
-                <div className="p-4 border-t border-gray-200/50">
-                    <div className="px-3 py-2 text-sm text-gray-500 mb-2 truncate bg-white/40 rounded-lg shadow-inner">
-                        Signed in as <br />
-                        <strong className="text-gray-900 font-medium">{user?.name || user?.email || 'User'}</strong>
-                    </div>
-                    <button
-                        onClick={handleLogout}
-                        className="flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-red-600 hover:bg-red-50 w-full transition-colors"
-                    >
-                        <LogOut size={20} />
-                        Logout
-                    </button>
-                </div>
-            </aside>
-        </>
-    );
-};
-
-export default Sidebar;
+export default function Sidebar({ openProfile, close }) {
+  const { user } = useAuth();
+  const { search, pathname } = useLocation();
+  const path = home[user.role];
+  const admin = user.role === 'admin';
+  const department = user.role === 'department';
+  const senior = user.role === 'senior_authority';
+  const items = senior ? [
+    [path, 'Overview', LayoutDashboard],
+    [path + '?view=performance', 'Department Performance', Building2],
+    [path + '?view=escalated', 'Escalated Complaints', AlertTriangle],
+    [path + '?view=overdue', 'Overdue Complaints', Clock3],
+    [path + '?view=disputed', 'Disputed Complaints', Flag],
+    [path + '?view=analytics', 'Analytics', BarChart3],
+    [path + '?view=reports', 'Reports and Export', Download],
+  ] : department ? [
+    [path, 'Overview', LayoutDashboard],
+    [path + '?view=assigned', 'Assigned Reports', ClipboardList],
+    [path + '?view=working', 'Work in Progress', Wrench],
+    [path + '?view=resolved', 'Resolved Reports', CircleCheck],
+    [path + '?view=overdue', 'Overdue Reports', Clock3],
+    [path + '?view=escalated', 'Escalated Reports', AlertTriangle],
+    [path + '?view=performance', 'Performance', BarChart3],
+  ] : admin ? [
+    [path, 'Overview', LayoutDashboard],
+    [path + '?view=reports', 'All Reports', ClipboardList],
+    [path + '?view=pending', 'Pending Verification', ListChecks],
+    [path + '?view=duplicates', 'Duplicate Reports', Copy],
+    [path + '?view=departments', 'Department Management', Building2],
+    [path + '?view=analytics', 'Analytics', BarChart3],
+    [path + '?view=users', 'User Management', Users],
+  ] : [[path, 'Dashboard', LayoutDashboard]];
+  const view = new URLSearchParams(search).get('view');
+  const current = view ? pathname + '?view=' + view : pathname;
+  return <>
+    <Link to={path} onClick={close}><Brand /></Link>
+    <nav aria-label="Main">
+      <p className="eyebrow">Workspace</p>
+      {items.map(([url, name, Icon]) => <NavLink key={url} to={url} onClick={close}
+        aria-current={current === url ? 'page' : 'false'}
+        className={() => current === url ? 'selected' : ''}>{createElement(Icon, { size: 19 })}{name}</NavLink>)}
+    </nav>
+    <nav aria-label="Account">
+      <button onClick={openProfile}><Settings size={19} />Profile Settings</button>
+    </nav>
+  </>;
+}

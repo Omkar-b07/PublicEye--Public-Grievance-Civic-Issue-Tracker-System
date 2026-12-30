@@ -1,0 +1,21 @@
+# Include only runtime code and the embedded email logo.
+**
+!package.json
+!package-lock.json
+!server.js
+!app.js
+!config/db.js
+!config/startupFailure.js
+!middleware/auth.js
+!models/*.js
+!routes/*.js
+!utils/*.js
+!email/delivery.js
+!email/layout.js
+!email/password.js
+!email/publiceye.png
+**/.env*
+**/node_modules
+**/*~
+**/*.tmp
+**/*.log

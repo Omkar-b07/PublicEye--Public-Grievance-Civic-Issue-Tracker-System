@@ -1,107 +1,71 @@
 import express from 'express';
 import Issue from '../models/Issue.js';
-import User from '../models/User.js';
 import { protect, departmentOrAdmin } from '../middleware/auth.js';
+import { idParam, responses, scope, toResponse } from '../utils/issueAccess.js';
+import { asyncRoute, invalid, text } from '../utils/validation.js';
+import { deadlineFor } from '../utils/sla.js';
+import upload, { encodePhoto } from '../utils/imageUpload.js';
 
 const router = express.Router();
-
-const toResponse = async (issue) => {
-  let issueObj;
-  if (issue.toObject) {
-    issueObj = issue.toObject();
-  } else {
-    issueObj = { ...issue };
-  }
-  
-  if (issue.created_by) {
-    const creator = await User.findById(issue.created_by);
-    if (creator) {
-      issueObj.creator = creator.toObject();
-    } else {
-      issueObj.creator = null;
-    }
-  } else {
-    issueObj.creator = null;
-  }
-
-  if (issue.assigned_to) {
-    const assignee = await User.findById(issue.assigned_to);
-    if (assignee) {
-      issueObj.assignee = assignee.toObject();
-    } else {
-      issueObj.assignee = null;
-    }
-  } else {
-    issueObj.assignee = null;
-  }
-
-  issueObj.user_has_upvoted = false;
-  return issueObj;
-};
-
+router.param('id', idParam);
 router.use(protect, departmentOrAdmin);
 
-router.get('/issues', async (req, res) => {
-  try {
-    const query = { status: { $in: ['IN_PROGRESS', 'RESOLVED'] } };
+const withDeadline = issue => ({ ...issue, deadline_at: deadlineFor(issue) });
 
-    if (req.user.role === 'department') {
-      query.assigned_to = req.user.id;
-    }
+router.get('/issues', asyncRoute(async (req, res) => {
+  // Return the complete assignment set, including disputed and rejected work.
+  const query = req.user.role === 'department' ? scope(req.user) : { assigned_to: { $ne: null } };
+  const issues = await Issue.find(query).sort({ created_at: -1 });
+  res.json((await responses(issues, req.user)).map(withDeadline));
+}));
 
-    const issues = await Issue.find(query).sort({ created_at: 1 });
-    const responses = await Promise.all(issues.map(toResponse));
+router.get('/issues/:id/photo', asyncRoute(async (req, res) => {
+  const issue = await Issue.findOne({ _id: req.params.id, ...scope(req.user) }).select('+repair_photo');
+  if (!issue?.repair_photo) invalid('Photo not found.', 404);
+  res.type('image/webp').send(issue.repair_photo);
+}));
 
-    res.json(responses);
-  } catch (error) {
-    console.error('Department get issues error:', error);
-    res.status(500).json({ detail: 'Internal server error' });
+const active = {
+  status: 'IN_PROGRESS', resolved_at: null, is_rejected: { $ne: true }, is_false_resolution: { $ne: true },
+};
+
+// Authorize before buffering uploads. Recheck ownership and state in the atomic write.
+const assigned = asyncRoute(async (req, res, next) => {
+  const issue = await Issue.findById(req.params.id).select('assigned_to');
+  if (!issue) invalid('Issue not found.', 404);
+  if (!issue.assigned_to || (req.user.role === 'department' && issue.assigned_to !== req.user.id)) {
+    invalid('This report is not assigned to your department.', 403);
   }
+  req.assignment = { _id: issue.id, assigned_to: issue.assigned_to, ...active };
+  next();
 });
 
-router.put('/issues/:id/resolve', async (req, res) => {
-  try {
-    const issue = await Issue.findById(req.params.id);
-    if (!issue) {
-      return res.status(404).json({ detail: 'Issue not found' });
-    }
+async function record(req, res, condition, fields, event) {
+  const issue = await Issue.findOneAndUpdate({ ...req.assignment, ...condition }, {
+    $set: fields, $push: { work_history: event },
+  }, { returnDocument: 'after', runValidators: true });
+  if (!issue) invalid('This action is unavailable in the current state. Refresh the report.', 409);
+  res.json(withDeadline(await toResponse(issue, req.user)));
+}
 
-    if (req.user.role === 'department' && issue.assigned_to !== req.user.id) {
-      return res.status(403).json({ detail: 'You can only resolve issues assigned to you.' });
-    }
+router.put('/issues/:id/start', assigned, asyncRoute(async (req, res) => {
+  const at = new Date();
+  await record(req, res, { work_started_at: null }, { work_started_at: at }, { event: 'Work started', at });
+}));
 
-    issue.status = 'RESOLVED';
-    issue.resolved_at = new Date();
-    await issue.save();
+router.put('/issues/:id/resolve', assigned, upload.single('image'), asyncRoute(async (req, res) => {
+  const value = req.body.remarks;
+  const remarks = value == null || value === '' ? undefined : text(value, 'resolution remarks', 2000);
+  const photo = req.file ? await encodePhoto(req.file) : null;
+  const at = new Date();
+  const fields = { status: 'RESOLVED', resolved_at: at };
+  if (photo) Object.assign(fields, { repair_photo: photo, has_repair_photo: true });
+  await record(req, res, { work_started_at: { $ne: null } }, fields, { event: 'Work resolved', at, remarks });
+}));
 
-    const response = await toResponse(issue);
-    res.json(response);
-  } catch (error) {
-    console.error('Department resolve issue error:', error);
-    res.status(500).json({ detail: 'Internal server error' });
-  }
-});
-
-router.put('/issues/:id/escalate', async (req, res) => {
-  try {
-    const issue = await Issue.findById(req.params.id);
-    if (!issue) {
-      return res.status(404).json({ detail: 'Issue not found' });
-    }
-
-    if (req.user.role === 'department' && issue.assigned_to !== req.user.id) {
-      return res.status(403).json({ detail: 'You can only escalate issues assigned to you.' });
-    }
-
-    issue.escalated_at = new Date();
-    await issue.save();
-
-    const response = await toResponse(issue);
-    res.json(response);
-  } catch (error) {
-    console.error('Department escalate issue error:', error);
-    res.status(500).json({ detail: 'Internal server error' });
-  }
-});
+router.put('/issues/:id/escalate', assigned, asyncRoute(async (req, res) => {
+  const at = new Date();
+  await record(req, res, { escalated_at: null }, { escalated_at: at }, { event: 'Escalated for review', at });
+}));
 
 export default router;

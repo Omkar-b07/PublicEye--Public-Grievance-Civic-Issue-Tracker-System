@@ -23,21 +23,23 @@ export const textSimilarity = (a, b) => {
   if (strA === strB) return 1.0;
   if (strA.length === 0 || strB.length === 0) return 0.0;
 
-  const dp = Array(strA.length + 1)
-    .fill(0)
-    .map(() => Array(strB.length + 1).fill(0));
+  // Only the previous row is needed for the longest common subsequence.
+  const dp = new Uint32Array(strB.length + 1);
 
   for (let i = 1; i <= strA.length; i++) {
+    let diagonal = 0;
     for (let j = 1; j <= strB.length; j++) {
+      const previous = dp[j];
       if (strA[i - 1] === strB[j - 1]) {
-        dp[i][j] = dp[i - 1][j - 1] + 1;
+        dp[j] = diagonal + 1;
       } else {
-        dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+        dp[j] = Math.max(previous, dp[j - 1]);
       }
+      diagonal = previous;
     }
   }
 
-  const lcs = dp[strA.length][strB.length];
+  const lcs = dp[strB.length];
   return (2 * lcs) / (strA.length + strB.length);
 };
 
