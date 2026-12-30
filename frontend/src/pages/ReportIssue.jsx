@@ -1,3 +1,4 @@
+import { inDemo } from '../demo/mode';
 import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -14,7 +15,7 @@ export default function ReportIssue() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [image, setImage] = useState(null);
-  const [position, setPosition] = useState(null);
+  const [position, setPosition] = useState(inDemo ? { lat: 19.07, lng: 72.87 } : null);
   const [address, setAddress] = useState('');
   const addressVersion = useRef(0);
   function selectPosition(next) {
@@ -65,10 +66,10 @@ export default function ReportIssue() {
         </section>
         <section className="panel pad stack">
           <h2>Location</h2>
-          <p>Select the spot on the map, use your location or pan with the arrow keys and pin the centre.</p>
+          <p>{inDemo ? "A sample pin is ready. Use fictional details only." : "Select the spot on the map, use your location or pan with the arrow keys and pin the centre."}</p>
           <MapComponent onLocationSelect={selectPosition} selectedPosition={position} />
           <div className="row between wrap"><small role="status">{position ? `${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}` : 'No location selected'}</small>
-            {position && <Action className="link" run={lookup}>Look up address</Action>}</div>
+            {!inDemo && position && <Action className="link" run={lookup}>Look up address</Action>}</div>
           <label>Address or landmark (optional)<textarea name="address" maxLength={500} value={address} rows={2}
             onChange={e => { addressVersion.current++; setAddress(e.target.value); }} /></label>
         </section>
