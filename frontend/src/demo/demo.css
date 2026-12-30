@@ -19,3 +19,50 @@
   .demo-links a { flex-direction:column; gap:4px; font-size:13px }
   .demo-bar select { max-width:120px }
 }
+
+/* Keep the role picker independent of the sign-in form's height. */
+.pe .demo-links {
+  margin: 0 auto 28px;
+  width: min(414px, calc(100% - 40px));
+}
+.pe .demo-links p { margin: 4px 0 14px; font-size: 14px; color: #526780; }
+@media (min-width: 801px) {
+  .pe .auth:has(.demo-links) .poster,
+  .pe .auth .demo-links { grid-area: 1 / 1; }
+  .pe .auth:has(.demo-links) .poster {
+    padding-block: clamp(30px, 6vh, 72px) 0;
+  }
+  .pe .auth:has(.demo-links) .poster-body {
+    padding-block: clamp(24px, 6vh, 100px) 250px;
+  }
+  .pe .auth:has(.demo-links) .poster h1 {
+    font-size: clamp(44px, min(5vw, 10vh), 88px);
+  }
+  .pe .auth:has(.demo-links) .auth-main {
+    grid-area: 1 / 2;
+    padding-block: clamp(48px, 8vh, 88px);
+  }
+  .pe .auth .demo-links {
+    align-self: end;
+    z-index: 1;
+    width: min(84%, 580px);
+    margin-bottom: clamp(28px, 6vh, 68px);
+    padding: 19px 22px 22px;
+    background: rgb(255 255 255 / 96%);
+    border: 1px solid #ffffffb3;
+    border-radius: 20px;
+    box-shadow: 0 10px 34px #06204640;
+    text-align: left;
+  }
+  .pe .demo-links h3 { font-size: 20px; }
+}
+@media (min-width: 1180px) {
+  .pe .demo-links > div { grid-template-columns: 1fr 1fr 1.2fr 1.4fr; }
+  .pe .demo-links a { flex-direction: column; gap: 4px; font-size: 13px; min-height: 62px; }
+}
+@media (min-width: 801px) and (max-height: 740px) {
+  .pe .auth:has(.demo-links) .auth-inner > .muted { margin-bottom: 18px; }
+  .pe .auth:has(.demo-links) .stack { gap: 12px; }
+  .pe .auth:has(.demo-links) .or { margin-block: 12px; }
+  .pe .auth:has(.demo-links) .auth-switch { margin-top: 16px; }
+}

@@ -38,7 +38,7 @@ export function PublicEyeMark({ inverse = false }) {
 }
 
 // Put the actual V2 form, provider controls and validation inside this frame.
-export function AuthFrame({ children, logo, headline, description }) {
+export function AuthFrame({ children, extra, logo, headline, description }) {
   return (
     <div className="pe">
       <main className="auth">
@@ -50,6 +50,7 @@ export function AuthFrame({ children, logo, headline, description }) {
           </div>
         </section>
         <section className="auth-main"><div className="auth-inner">{children}</div></section>
+        {extra}
       </main>
     </div>
   );
