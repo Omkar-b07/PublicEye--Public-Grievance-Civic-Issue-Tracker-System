@@ -10,7 +10,7 @@ const entries = [
 export default function DemoLinks() {
   return <section className="demo-links" aria-labelledby="demo-title">
     <h3 id="demo-title">Explore PublicEye</h3>
-    <p>Try a role with sample data. No account needed.</p>
+    <p>Try a role with sample data. No sign-in needed.</p>
     <div>{entries.map(([key, name, Icon]) =>
       <a key={key} href={'/demo?role=' + key}>{createElement(Icon, { size: 18 })}{name}</a>)}</div>
   </section>;
