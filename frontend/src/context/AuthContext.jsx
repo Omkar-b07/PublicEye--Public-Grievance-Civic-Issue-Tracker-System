@@ -64,3 +64,12 @@ export function AuthProvider({ children }) {
     {children}
   </AuthContext.Provider>;
 }
+
+export function DemoSession({ children, account }) {
+  const [user, setUser] = useState(account);
+  return <AuthContext.Provider value={{
+    user, demo: true, loading: false, config: {},
+    logout: () => window.location.replace('/login'),
+    updateProfile: async fields => setUser(current => ({ ...current, ...fields })),
+  }}>{children}</AuthContext.Provider>;
+}

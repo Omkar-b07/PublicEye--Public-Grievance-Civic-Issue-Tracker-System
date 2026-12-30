@@ -1,3 +1,4 @@
+import { inDemo } from '../demo/mode';
 import { createElement, lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Check, CircleCheck, ClipboardList, Clock3, Copy, Ellipsis, RefreshCw, TimerOff, Trash2, Wrench, X } from 'lucide-react';
@@ -119,7 +120,7 @@ export default function Admin() {
         <button className="btn" data-tip="Reject report" disabled={!!busy}
           onClick={() => setConfirm({ issue, reject: true })}><X size={15} />Reject</button>
       </>}
-      {checking ? compare : <MoreActions>
+      {checking || inDemo ? compare : <MoreActions>
         {compare}
         <button className="danger" disabled={!!busy} onClick={() => setConfirm({ issue })}>
           <Trash2 size={16} />Delete report

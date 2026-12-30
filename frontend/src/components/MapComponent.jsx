@@ -1,3 +1,4 @@
+import { inDemo } from '../demo/mode';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Crosshair } from 'lucide-react';
@@ -47,9 +48,9 @@ function Controls({ points, onLocationSelect, selectedPosition }) {
     }, { timeout: 10000 });
   }
   return <div className="map-controls" ref={node => { if (node) L.DomEvent.disableClickPropagation(node); }}>
-    <button className="btn" type="button" disabled={locating} onClick={locate}>
+    {!inDemo && <button className="btn" type="button" disabled={locating} onClick={locate}>
       <Crosshair size={16} />{locating ? 'Locating…' : 'My location'}
-    </button>
+    </button>}
     {onLocationSelect && <button type="button" className="btn" onClick={() => onLocationSelect(map.getCenter())}>Pin centre</button>}
   </div>;
 }

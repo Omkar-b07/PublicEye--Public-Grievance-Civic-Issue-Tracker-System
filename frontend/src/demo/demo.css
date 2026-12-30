@@ -1,0 +1,21 @@
+.demo-links { margin-top:24px; padding-top:20px; border-top:1px solid #dce5ef; text-align:center }
+.demo-links h3 { font-size:18px; letter-spacing:-.4px; color:#12304a }
+.demo-links p { margin:4px 0 14px; color:#526780; font-size:14px }
+.demo-links > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+.demo-links a { display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:6px; border-radius:11px; border:1px solid #d6e3f1; color:#174477; background:#f5f9ff; font-size:14px; font-weight:600; text-decoration:none }
+.demo-links svg { flex:none; color:#1260c3 }
+.demo-links a:nth-child(n+3) { background:#f0faf8; color:#105d59; border-color:#cee9e5 }
+.demo-links a:nth-child(n+3) svg { color:#067870 }
+.demo-links a:is(:hover,:focus-visible) { border-color:currentColor }
+.demo-bar { background:#102e4b; color:white; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; padding:9px 12px; gap:12px; font-size:14px }
+.demo-bar strong { color:#86f1dd }
+.demo-bar select { width:auto; max-width:100%; min-height:36px; height:36px; padding:0 8px; font-size:inherit; color:#12304a; background:white; border-radius:8px }
+.demo-bar button,.demo-bar a { color:white; text-decoration:underline; text-underline-offset:3px; padding:6px 0 }
+@media(max-width:650px) {
+  .demo-bar { gap:5px 10px; font-size:13px }
+  .demo-bar span { order:1; width:100%; text-align:center }
+}
+@media(max-width:400px) {
+  .demo-links a { flex-direction:column; gap:4px; font-size:13px }
+  .demo-bar select { max-width:120px }
+}
